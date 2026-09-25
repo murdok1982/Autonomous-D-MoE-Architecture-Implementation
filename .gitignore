@@ -1,0 +1,28 @@
+# Byte-compiled / optimized / DLL files
+__pycache__/
+*.py[cod]
+*$py.class
+
+# PyTorch checkpoints and local weights
+checkpoints/
+*.bin
+*.pt
+*.pth
+
+# Buffer and temporary telemetry logs
+experience_buffer.jsonl
+*.log
+scratch/
+
+# Environments and IDE
+.env
+.venv
+env/
+venv/
+ENV/
+.idea/
+.vscode/
+
+# OS generated files
+.DS_Store
+Thumbs.db
