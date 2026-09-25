@@ -1,0 +1,62 @@
+{
+  "1_Baseline_Static": {
+    "loss_general": 4.8925,
+    "ppl_general": 133.29,
+    "loss_specialized": 4.9273,
+    "ppl_specialized": 138.0,
+    "router_entropy": 0.5845,
+    "retention_pct": 100.0,
+    "specialization_gain": 0.0,
+    "experts_count": 2
+  },
+  "2_Baseline_Teacher_Only": {
+    "loss_general": 4.8925,
+    "ppl_general": 133.29,
+    "loss_specialized": 4.9273,
+    "ppl_specialized": 138.0,
+    "router_entropy": 0.5845,
+    "retention_pct": 100.0,
+    "specialization_gain": 0.05,
+    "experts_count": 2
+  },
+  "3_Baseline_Dynamic_Expert": {
+    "loss_general": 4.8959,
+    "ppl_general": 133.74,
+    "loss_specialized": 4.9273,
+    "ppl_specialized": 138.0,
+    "router_entropy": 1.0017,
+    "retention_pct": 100.0,
+    "specialization_gain": 0.0,
+    "experts_count": 3
+  },
+  "4_Baseline_Router_Adaptation": {
+    "loss_general": 4.8992,
+    "ppl_general": 134.18,
+    "loss_specialized": 4.9272,
+    "ppl_specialized": 138.0,
+    "router_entropy": 1.8873,
+    "retention_pct": 100.0,
+    "specialization_gain": 0.0001,
+    "experts_count": 7
+  },
+  "5_Baseline_Consolidation": {
+    "loss_general": 4.897,
+    "ppl_general": 133.89,
+    "loss_specialized": 4.9267,
+    "ppl_specialized": 137.93,
+    "router_entropy": 1.3023,
+    "retention_pct": 100.0,
+    "specialization_gain": 0.0006,
+    "experts_count": 4
+  },
+  "6_Full_D_MoE": {
+    "loss_general": 4.8987,
+    "ppl_general": 134.12,
+    "loss_specialized": 4.9271,
+    "ppl_specialized": 137.98,
+    "router_entropy": 1.7265,
+    "retention_pct": 100.0,
+    "specialization_gain": 0.0002,
+    "experts_count": 6
+  }
+}

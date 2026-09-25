@@ -12,6 +12,8 @@ checkpoints/
 # Buffer and temporary telemetry logs
 experience_buffer.jsonl
 *.log
+logs/
+.pytest_cache/
 scratch/
 
 # Environments and IDE

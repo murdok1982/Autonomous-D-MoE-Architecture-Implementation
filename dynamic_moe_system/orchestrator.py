@@ -1,7 +1,6 @@
 """
-MÓDULO: orchestrator.py
-DESCRIPCIÓN: Punto de entrada principal, orquestación de inferencia y ciclo de vida de autoaprendizaje.
-OBJETIVO: Coordinar inferencia local con compuerta de confianza, destilación reactiva y mantenimiento de VRAM.
+MÓDULO: dynamic_moe_system/orchestrator.py
+DESCRIPCIÓN: Punto de entrada principal y orquestador del ciclo de vida continuo MoE.
 """
 
 from typing import Dict, List, Optional, Tuple, Any, Union
@@ -9,24 +8,29 @@ import threading
 import torch
 import torch.nn as nn
 
-from dynamic_moe_system.tensor_surgeon import DynamicMoESurgeon
-from dynamic_moe_system.router_calibrator import apply_confidence_gate
+from dynamic_moe_system.adapters import get_moe_adapter
+from dynamic_moe_system.router_calibrator import apply_confidence_gate, compute_router_metrics
 from dynamic_moe_system.moe_consolidator import MoEConsolidator
 from dynamic_moe_system.teacher_distiller import FrontierTeacherClient
 from dynamic_moe_system.telemetry_and_buffer import NoveltyDetector, ExperienceBuffer
 from dynamic_moe_system.autonomous_trainer import AutonomousTrainer
+from dynamic_moe_system.config import MoESystemConfig
+from dynamic_moe_system.hardware import detect_hardware, HardwareProfile
+from dynamic_moe_system.telemetry import TelemetryLogger
 
 
 class SelfEvolvingMoESystem:
     """
     Sistema autónomo de MoE autoevolutivo de ciclo cerrado.
-    Unifica inferencia local protegida, destilación de frontera y autoentrenamiento en caliente.
+    Unifica inferencia protegida, destilación de frontera, autoentrenamiento transaccional
+    y mantenimiento de VRAM mediante adaptadores universales MoE.
     """
 
     def __init__(
         self,
         model: nn.Module,
         tokenizer: Any,
+        config: Optional[MoESystemConfig] = None,
         teacher_client: Optional[FrontierTeacherClient] = None,
         buffer_threshold: int = 10,
         gc_query_interval: int = 20,
@@ -35,45 +39,53 @@ class SelfEvolvingMoESystem:
     ) -> None:
         self.model = model
         self.tokenizer = tokenizer
-        self.teacher_client = teacher_client or FrontierTeacherClient(mock_mode=True)
+        self.config = config or MoESystemConfig()
+
+        # Configurar adaptadores y perfil de hardware
+        self.adapter = get_moe_adapter(self.model)
+        self.hardware = detect_hardware()
+        self.logger = TelemetryLogger(log_file_path=self.config.telemetry.json_log_file)
+
         self.gc_query_interval = gc_query_interval
         self.vram_threshold_pct = vram_threshold_pct
         self.max_allowed_experts = max_allowed_experts
 
-        # Candado de concurrencia para proteger la inferencia durante cirugía/entrenamiento
+        self.teacher_client = teacher_client or FrontierTeacherClient(
+            mock_mode=self.config.teacher.mock_mode,
+            min_quality_score=self.config.teacher.min_quality_score,
+        )
+
         self.inference_lock = threading.Lock()
 
-        # Componentes del subsistema
-        self.consolidator = MoEConsolidator(self.model)
-        self.novelty_detector = NoveltyDetector()
-        self.buffer = ExperienceBuffer()
+        # Subsistemas modulares
+        self.consolidator = MoEConsolidator(self.model, config=self.config.utility)
+        self.novelty_detector = NoveltyDetector(config=self.config.novelty)
+        self.buffer = ExperienceBuffer(buffer_file_path=self.config.buffer.file_path)
 
         self.trainer = AutonomousTrainer(
             model=self.model,
             tokenizer=self.tokenizer,
             buffer=self.buffer,
             inference_lock=self.inference_lock,
-            buffer_threshold=buffer_threshold,
+            training_config=self.config.training,
+            routing_config=self.config.routing,
+            buffer_threshold=buffer_threshold or self.config.buffer.threshold,
+            telemetry_logger=self.logger,
         )
 
         self.query_counter = 0
 
-    def get_vram_usage_percentage(self) -> float:
-        """Obtiene el porcentaje de memoria VRAM en uso actual."""
-        if torch.cuda.is_available():
-            allocated = torch.cuda.memory_allocated(0)
-            total = torch.cuda.get_device_properties(0).total_memory
-            return (allocated / total) * 100.0 if total > 0 else 0.0
-        return 0.0
+    def get_hardware_profile(self) -> HardwareProfile:
+        return detect_hardware()
 
     def generate_local(
         self,
         prompt: str,
         max_new_tokens: int = 64,
         delta_threshold: float = 0.25,
-    ) -> Tuple[str, Optional[float], Optional[float]]:
+    ) -> Tuple[str, Optional[float], Optional[float], Dict[str, Any]]:
         """
-        Inferencia local con captura de telemetría y aplicación de la puerta de confianza.
+        Inferencia local protegida con métricas de enrutamiento y compuerta de confianza.
         """
         device = next(self.model.parameters()).device
         self.model.eval()
@@ -84,10 +96,9 @@ class SelfEvolvingMoESystem:
         if attention_mask is not None:
             attention_mask = attention_mask.to(device)
 
-        # Capturar logits de enrutamiento
+        moe_blocks = self.adapter.get_all_moe_blocks()
         router_outputs: Dict[str, torch.Tensor] = {}
         hooks = []
-        moe_blocks = DynamicMoESurgeon.find_moe_blocks(self.model)
 
         def make_hook(name: str):
             def hook(module: nn.Module, inp: Any, out: Any):
@@ -95,7 +106,9 @@ class SelfEvolvingMoESystem:
             return hook
 
         for name, block in moe_blocks:
-            hooks.append(block.gate.register_forward_hook(make_hook(name)))
+            router = getattr(block, "gate", None)
+            if router is not None:
+                hooks.append(router.register_forward_hook(make_hook(name)))
 
         with torch.no_grad():
             outputs = self.model(input_ids=input_ids, attention_mask=attention_mask)
@@ -103,28 +116,30 @@ class SelfEvolvingMoESystem:
         for h in hooks:
             h.remove()
 
-        # Registrar telemetría de activación y aplicar puerta de confianza
         avg_entropy: Optional[float] = None
+        routing_metrics: Dict[str, Any] = {}
+
         for layer_idx, (name, block) in enumerate(moe_blocks):
             r_logits = router_outputs.get(name)
             if r_logits is not None:
-                num_experts = block.gate.weight.size(0)
-                # Si se han expandido expertos dinámicos (índice > 1), aplicar puerta de confianza
+                if isinstance(r_logits, (tuple, list)):
+                    r_logits = r_logits[0]
+                num_experts = self.adapter.get_num_experts(layer_idx)
                 if num_experts > 2:
                     new_expert_idx = num_experts - 1
                     r_logits = apply_confidence_gate(r_logits, new_expert_idx, delta_threshold=delta_threshold)
 
-                # Registrar activación en telemetría (Top-1 o Top-2)
+                # Registrar telemetría
                 top_indices = torch.topk(r_logits, k=min(2, num_experts), dim=-1).indices
                 self.consolidator.record_routing(layer_idx, top_indices)
 
-                # Medir entropía
-                entropy = self.novelty_detector.calculate_router_entropy(r_logits)
-                avg_entropy = entropy if avg_entropy is None else (avg_entropy + entropy) / 2.0
+                # Calcular métricas del router
+                metrics = compute_router_metrics(r_logits)
+                routing_metrics[f"layer_{layer_idx}"] = metrics
+                ent = metrics["router_entropy"]
+                avg_entropy = ent if avg_entropy is None else (avg_entropy + ent) / 2.0
 
-        # Obtener logits de vocabulario
         logits = outputs.logits if hasattr(outputs, "logits") else outputs[0]
-        # Calcular perplejidad sobre la predicción
         shift_logits = logits[..., :-1, :].contiguous()
         shift_labels = input_ids[..., 1:].contiguous()
         loss = nn.functional.cross_entropy(
@@ -133,11 +148,10 @@ class SelfEvolvingMoESystem:
         )
         ppl = self.novelty_detector.calculate_perplexity(loss)
 
-        # Decodificación greedily
         generated_ids = logits.argmax(dim=-1)
         response_text = self.tokenizer.decode(generated_ids[0], skip_special_tokens=True)
 
-        return response_text, ppl, avg_entropy
+        return response_text, ppl, avg_entropy, routing_metrics
 
     def process_query(
         self,
@@ -146,69 +160,73 @@ class SelfEvolvingMoESystem:
         max_new_tokens: int = 64,
     ) -> Dict[str, Any]:
         """
-        Orquesta el ciclo completo de consulta:
-        1. Inferencia local protegida.
-        2. Evaluación de novedad / calidad con NoveltyDetector.
-        3. Si falla o hay rechazo del usuario:
-           - Consulta inmediata a FrontierTeacherClient y retorno instantáneo.
-           - Encolado de pares de entrenamiento en ExperienceBuffer.
-           - Evaluación de disparo de AutonomousTrainer.
-        4. Recolector de basura periódico o por saturación de VRAM.
+        Orquesta el ciclo de inferencia y autoaprendizaje reactivo continuo.
         """
         self.query_counter += 1
         training_triggered = False
 
-        # 1. Inferencia local (requiere candado para no chocar con microentrenamiento)
         with self.inference_lock:
-            local_response, ppl, entropy = self.generate_local(prompt, max_new_tokens=max_new_tokens)
+            local_resp, ppl, entropy, routing_meta = self.generate_local(prompt, max_new_tokens=max_new_tokens)
 
-        # 2. Detección de novedad o falla
-        needs_teacher, reason = self.novelty_detector.is_novel_or_failed(
+        # Detección multifactorial
+        composite_score, needs_teacher, reason = self.novelty_detector.calculate_composite_novelty(
             perplexity=ppl, router_entropy=entropy, user_feedback=user_feedback
         )
 
-        final_response = local_response
+        final_response = local_resp
         source = "local"
         concept_domain = None
 
-        # 3. Rama de destilación frontera
         if needs_teacher:
-            # Respuesta inmediata de frontera
             teacher_resp = self.teacher_client.distill(failed_query=prompt)
             final_response = teacher_resp.immediate_answer
             source = "frontier_teacher"
             concept_domain = teacher_resp.concept_domain
 
-            # Inserción asíncrona de variaciones sintéticas en el buffer episódico
-            samples_to_add = [
+            # Inserción estructurada con validación en el buffer
+            samples = [
                 {
                     "prompt": p.prompt,
-                    "thought_process": p.thought_process,
-                    "completion": p.completion,
+                    "answer": p.answer,
                     "domain": concept_domain,
+                    "task_type": p.task_type,
+                    "quality_score": p.quality_score,
+                    "teacher": self.teacher_client.model_name,
+                    "validated": True,
                 }
                 for p in teacher_resp.training_pairs
             ]
-            self.buffer.add_samples(samples_to_add)
+            self.buffer.add_samples(samples)
 
-            # Verificar si se superó el umbral de experiencias para entrenar
             if self.buffer.size() >= self.trainer.buffer_threshold:
-                # Lanzar ciclo de entrenamiento
-                self.trainer.train_cycle()
-                training_triggered = True
+                train_result = self.trainer.train_cycle()
+                training_triggered = (train_result.get("status") == "success")
 
-        # 4. Mantenimiento del ciclo de vida y VRAM (Garbage Collection)
-        current_vram = self.get_vram_usage_percentage()
-        if (self.query_counter % self.gc_query_interval == 0) or (current_vram > self.vram_threshold_pct):
+        # Mantenimiento de ciclo de vida
+        profile = self.get_hardware_profile()
+        if (self.query_counter % self.gc_query_interval == 0) or (profile.vram_usage_pct > self.vram_threshold_pct):
             self.consolidator.run_garbage_collection(max_allowed_experts=self.max_allowed_experts)
+
+        event_data = {
+            "query_id": self.query_counter,
+            "source": source,
+            "domain": concept_domain,
+            "perplexity": ppl,
+            "router_entropy": entropy,
+            "training_triggered": training_triggered,
+            "buffer_size": self.buffer.size(),
+        }
+        self.logger.log_inference(event_data)
 
         return {
             "source": source,
             "response": final_response,
             "concept_domain": concept_domain,
             "reason": reason if needs_teacher else "ok",
+            "composite_novelty_score": composite_score,
             "perplexity": ppl,
             "router_entropy": entropy,
+            "routing_metrics": routing_meta,
             "training_triggered": training_triggered,
             "buffer_size": self.buffer.size(),
         }

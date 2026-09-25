@@ -1,10 +1,11 @@
 """
-MÓDULO: router_calibrator.py
-DESCRIPCIÓN: Pérdida de balanceo dirigido para el enrutador MoE y puerta de confianza de inferencia.
-OBJETIVO: Evitar inhibición, colapso de enrutamiento y derivación indiscriminada de tokens cotidianos.
+MÓDULO: dynamic_moe_system/router_calibrator.py
+DESCRIPCIÓN: Pérdida de balanceo dirigido para el enrutador MoE, puerta de confianza
+             y telemetría métrica de dispersión / especialización de enrutamiento.
 """
 
-from typing import Optional, Union
+from typing import Optional, Union, Dict, List, Any
+import math
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -16,10 +17,7 @@ class DynamicRouterLoss(nn.Module):
     L_aux = lambda_target * ( (1/T) * sum(Softmax(x * W_g)[new]) - tau )^2
           + lambda_norm * max(0, ||W_g[new]||_2 - mu_old)^2
 
-    Parámetros:
-    - tau: Cobertura de activación objetivo sobre el dominio nuevo (por defecto 0.85).
-    - lambda_target: Ponderación de la pérdida de activación objetivo (por defecto 0.5).
-    - lambda_norm: Penalización por exceso de norma euclidiana del router (por defecto 0.1).
+    Permite calibración experimental con valores configurables de tau (0.50, 0.65, 0.75, 0.85, 0.95).
     """
 
     def __init__(
@@ -35,22 +33,14 @@ class DynamicRouterLoss(nn.Module):
 
     def forward(
         self,
-        router_logits: torch.Tensor,
+        router_logits: Any,
         gate_weight: torch.Tensor,
         new_expert_idx: int,
     ) -> torch.Tensor:
-        """
-        Calcula la pérdida auxiliar dirigida.
+        """Calcula la pérdida auxiliar dirigida."""
+        if isinstance(router_logits, (tuple, list)):
+            router_logits = router_logits[0]
 
-        Args:
-            router_logits: Logits emitidos por el router. Forma: [..., num_experts] o [batch, seq, num_experts].
-            gate_weight: Matriz de pesos del router. Forma: [num_experts, hidden_dim].
-            new_expert_idx: Índice del experto recién añadido.
-
-        Returns:
-            Pérdida escalar auxiliar diferenciable.
-        """
-        # Aplanar logits a forma [T, num_experts]
         flat_logits = router_logits.view(-1, router_logits.size(-1))
         probs = F.softmax(flat_logits, dim=-1)
 
@@ -58,10 +48,9 @@ class DynamicRouterLoss(nn.Module):
         mean_activation_new = probs[:, new_expert_idx].mean()
         loss_target = (mean_activation_new - self.tau) ** 2
 
-        # 2. Penalización de norma euclidiana frente a la media histórica mu_old
+        # 2. Penalización de norma euclidiana frente a la media previa mu_old
         num_experts = gate_weight.size(0)
         if num_experts > 1 and new_expert_idx > 0:
-            # Calcular norma L2 de los expertos anteriores (sin gradiente)
             old_rows = torch.cat([gate_weight[:new_expert_idx], gate_weight[new_expert_idx + 1:]], dim=0)
             mu_old = old_rows.norm(p=2, dim=-1).mean().detach()
         else:
@@ -76,7 +65,7 @@ class DynamicRouterLoss(nn.Module):
 
 
 def apply_confidence_gate(
-    logits: torch.Tensor,
+    logits: Any,
     new_expert_idx: int,
     delta_threshold: float = 0.25,
 ) -> torch.Tensor:
@@ -85,35 +74,26 @@ def apply_confidence_gate(
     Si la diferencia entre el logit del nuevo experto y el valor máximo de los
     expertos antiguos no supera delta_threshold, enmascara el logit del nuevo experto
     con -1e9 para evitar que secuestre tokens fuera de su dominio de especialización.
-
-    Args:
-        logits: Logits de enrutamiento [..., num_experts].
-        new_expert_idx: Índice del experto nuevo.
-        delta_threshold: Margen mínimo de convicción para permitir activación.
-
-    Returns:
-        Tensor de logits calibrados.
     """
+    if isinstance(logits, (tuple, list)):
+        logits = logits[0]
+
     gated_logits = logits.clone()
     num_experts = logits.size(-1)
 
     if num_experts <= 1 or new_expert_idx >= num_experts:
         return gated_logits
 
-    # Logit del nuevo experto
     new_expert_logit = logits[..., new_expert_idx]
 
-    # Máximo logit entre todos los demás expertos
     mask = torch.ones(num_experts, dtype=torch.bool, device=logits.device)
     mask[new_expert_idx] = False
 
     old_logits = logits[..., mask]
     max_old_logit = old_logits.max(dim=-1).values
 
-    # Condición de enmascaramiento: new - max(old) <= delta_threshold
     unconfident = (new_expert_logit - max_old_logit) <= delta_threshold
 
-    # Asignar -1e9 para anular la probabilidad en Softmax
     gated_logits[..., new_expert_idx] = torch.where(
         unconfident,
         torch.tensor(-1e9, device=logits.device, dtype=logits.dtype),
@@ -121,3 +101,51 @@ def apply_confidence_gate(
     )
 
     return gated_logits
+
+
+def compute_router_metrics(router_logits: Any) -> Dict[str, float]:
+    """
+    Calcula métricas rigurosas y medibles del comportamiento de enrutamiento:
+    - Entropía de Shannon (dispersión)
+    - Confianza media (max prob)
+    - Utilización de expertos (% de expertos con prob > 1/N)
+    - Balance de carga (coeficiente de variación)
+    - Especialización (ratio max / media)
+    """
+    if isinstance(router_logits, (tuple, list)):
+        router_logits = router_logits[0]
+
+    flat_logits = router_logits.view(-1, router_logits.size(-1)).detach()
+    probs = F.softmax(flat_logits, dim=-1)
+    num_experts = probs.size(-1)
+
+    # 1. Entropía de Shannon media por token
+    entropy_per_token = -(probs * torch.log(probs + 1e-9)).sum(dim=-1)
+    mean_entropy = entropy_per_token.mean().item()
+
+    # 2. Confianza media (probabilidad del experto top-1)
+    max_prob, _ = probs.max(dim=-1)
+    mean_confidence = max_prob.mean().item()
+
+    # 3. Asignación acumulada por experto
+    expert_load = probs.mean(dim=0)  # [num_experts]
+    uniform_prob = 1.0 / num_experts
+
+    # Utilización: fracción de expertos que reciben al menos el 50% de la carga uniforme
+    active_experts = (expert_load > (uniform_prob * 0.5)).sum().item()
+    utilization_pct = (active_experts / num_experts) * 100.0
+
+    # 4. Desbalance de carga: Coeficiente de variación (std / mean)
+    std_load = expert_load.std().item() if num_experts > 1 else 0.0
+    cv_load = (std_load / (expert_load.mean().item() + 1e-8))
+
+    # 5. Especialización: Max load frente a la media
+    specialization_ratio = (expert_load.max().item() / (uniform_prob + 1e-8))
+
+    return {
+        "router_entropy": round(mean_entropy, 4),
+        "routing_confidence": round(mean_confidence, 4),
+        "expert_utilization_pct": round(utilization_pct, 2),
+        "load_imbalance_cv": round(cv_load, 4),
+        "specialization_ratio": round(specialization_ratio, 4),
+    }

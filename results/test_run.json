@@ -1,0 +1,68 @@
+{
+  "model_type": "mock_moe",
+  "baseline_general": {
+    "num_samples": 5,
+    "avg_loss": 4.9818,
+    "perplexity": 145.74,
+    "router_entropy": 0.6151,
+    "routing_confidence": 0.6571,
+    "expert_utilization_pct": 100.0,
+    "tokens_per_sec": 53078.85,
+    "avg_latency_ms": 2.2,
+    "vram_allocated_mb": 0.0,
+    "ram_usage_pct": 66.2,
+    "num_experts": 2
+  },
+  "post_general": {
+    "num_samples": 5,
+    "avg_loss": 4.9898,
+    "perplexity": 146.9,
+    "router_entropy": 1.9073,
+    "routing_confidence": 0.2046,
+    "expert_utilization_pct": 100.0,
+    "tokens_per_sec": 32296.78,
+    "avg_latency_ms": 3.62,
+    "vram_allocated_mb": 0.0,
+    "ram_usage_pct": 66.7,
+    "num_experts": 7
+  },
+  "baseline_specialized": {
+    "num_samples": 5,
+    "avg_loss": 5.0239,
+    "perplexity": 152.01,
+    "router_entropy": 0.6128,
+    "routing_confidence": 0.6581,
+    "expert_utilization_pct": 100.0,
+    "tokens_per_sec": 93858.2,
+    "avg_latency_ms": 2.1,
+    "vram_allocated_mb": 0.0,
+    "ram_usage_pct": 66.2,
+    "num_experts": 2
+  },
+  "post_specialized": {
+    "num_samples": 5,
+    "avg_loss": 5.0269,
+    "perplexity": 152.46,
+    "router_entropy": 1.9053,
+    "routing_confidence": 0.2053,
+    "expert_utilization_pct": 100.0,
+    "tokens_per_sec": 48474.34,
+    "avg_latency_ms": 4.06,
+    "vram_allocated_mb": 0.0,
+    "ram_usage_pct": 66.7,
+    "num_experts": 7
+  },
+  "comparison": {
+    "retention_pct": 99.84,
+    "loss_general_before": 4.9818,
+    "loss_general_after": 4.9898,
+    "specialization_gain": -0.003,
+    "specialization_gain_pct": -0.06,
+    "loss_specialized_before": 5.0239,
+    "loss_specialized_after": 5.0269,
+    "ppl_general_before": 145.74,
+    "ppl_general_after": 146.9,
+    "ppl_specialized_before": 152.01,
+    "ppl_specialized_after": 152.46
+  }
+}
