@@ -3,8 +3,9 @@
 - **Audit Status:** `PASS` — **0 CRITICAL / 0 HIGH OPEN**
 - **Auditor Agent:** `@redteam-auditor`
 - **Audit Type:** Full re-audit after remediation (not a delta-only review)
-- **Target Commit / Worktree:** `1928991b560e695bab9645e61bee1fbc90328997` + D-MoE 3.0 working tree (113 modified/untracked files)
-- **Audit Date:** 2026-11-30 18:40 CET
+- **Target Commit / Worktree:** `1928991b560e695bab9645e61bee1fbc90328997` + D-MoE 3.0 working tree (115 modified/untracked files; frozen for this iteration)
+- **Audit Date:** 2026-11-30 18:44 CET
+- **Final suite:** `169 passed, 2 skipped` (CUDA-gated); targeted security/dashboard/runtime: `29 passed`.
 - **Scope:** Whole repository (`dynamic_moe_system/`, `benchmarks/`, `experiments/`, `tests/`, `.github/`, packaging, docs)
 - **Environment:** Python 3.12.16, `/tmp/opencode/dmoe-venv`, torch 2.15.0+cpu, transformers 5.24.1, pydantic 2.14.4, safetensors 0.8.0, cryptography 50.0.2
 - **Prior audit:** `.factory/SECURITY_AUDIT.md` (2026-11-30, FAIL — 2 HIGH). This report supersedes it.
@@ -273,8 +274,8 @@ CLI/user ──► filesystem/checkpoint ──► PyTorch/Transformers
 
 | Tool / Command | Scope | Exit Code | Findings Summary |
 | :--- | :--- | :--- | :--- |
-| `pytest tests/security tests/unit/test_observability_dashboard.py tests/integration/test_zero_downtime_runtime.py -q` | Security/dashboard/runtime | `0` | **28 passed**. |
-| `pytest tests/ -q` | Full suite | `0` | **167 passed, 2 skipped** (CUDA-gated). |
+| `pytest tests/security tests/unit/test_observability_dashboard.py tests/integration/test_zero_downtime_runtime.py -q` | Security/dashboard/runtime | `0` | **29 passed**. |
+| `pytest tests/ -q` | Full suite | `0` | **169 passed, 2 skipped** (CUDA-gated). |
 | `ruff check dynamic_moe_system benchmarks experiments tests` | Source + tests | `0` | All checks passed. |
 | `mypy ... --ignore-missing-imports` | Typed core modules | `0` | **54 source files**, no issues. |
 | `pip-audit --path /tmp/opencode/dmoe-venv/lib/python3.12/site-packages --progress-spinner off` | Runtime dependencies | `0` | No known vulnerabilities; `torch`/`dynamic-moe` skipped (local/non-PyPI). |
