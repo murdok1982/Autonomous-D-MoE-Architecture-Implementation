@@ -670,7 +670,7 @@ function renderObservability(snapshot) {
   const counters = Object.entries(metrics.counters || {});
   const gauges = Object.entries(metrics.gauges || {});
   const histograms = Object.entries(metrics.histograms || {});
-  setMeta("observability-meta", plural(counters.length + gauges.length + histograms.length, "series"));
+  setMeta("observability-meta", plural(counters.length + gauges.length + histograms.length, "series", "series"));
 
   node.append(section("Counters", table(["Metric", "Value"], counters.map(([name, value]) => [
     el("span", { class: "mono", text: short(name, 48), title: name }),
