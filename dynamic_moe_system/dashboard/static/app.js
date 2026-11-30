@@ -150,7 +150,7 @@ function kv(pairs) {
 }
 
 function stat(label, value, note, options = {}) {
-  const valueClass = ["stat-value", options.wide ? "is-wide" : "", options.id ? "is-id" : "", options.tone || ""]
+  const valueClass = ["stat-value", options.id ? "is-id" : "", options.tone || ""]
     .filter(Boolean)
     .join(" ");
   return el("article", { class: `stat${options.wide ? " stat--wide" : ""}`, role: "listitem" }, [
@@ -238,7 +238,8 @@ function metricBars(metrics, predicate, options = {}) {
     ));
   }
   const note = options.note || "Bar length is relative to the largest value in this group; labels show exact values.";
-  return el("div", {}, [bars, el("p", { class: "bars-note", text: note })]);
+  const truncated = entries.length > 24 ? ` Showing 24 of ${entries.length} series.` : "";
+  return el("div", {}, [bars, el("p", { class: "bars-note", text: `${note}${truncated}` })]);
 }
 
 function payloadSummary(payload) {
