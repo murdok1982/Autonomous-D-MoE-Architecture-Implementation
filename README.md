@@ -1,299 +1,500 @@
-# Autonomous Closed-Loop Dynamic Mixture of Experts (D-MoE)
+# D-MoE 2.0 — Dynamic Modular Mixture of Experts
 
-[![CI](https://github.com/murdok1982/Autonomous-D-MoE-Architecture-Implementation/actions/workflows/ci.yml/badge.svg)](https://github.com/murdok1982/Autonomous-D-MoE-Architecture-Implementation/actions)
-[![Python 3.10+](https://img.shields.io/badge/python-3.10%2B-blue.svg)](https://www.python.org/)
-[![PyTorch 2.x](https://img.shields.io/badge/PyTorch-2.x-EE4C2C.svg?logo=pytorch)](https://pytorch.org/)
-[![HuggingFace Transformers](https://img.shields.io/badge/%F0%9F%A4%97%20Transformers-5.13%2B-yellow)](https://huggingface.co/)
-[![Tests Passing](https://img.shields.io/badge/Tests-17%2F17%20Passed-brightgreen.svg)]()
-[![Invariants Verified](https://img.shields.io/badge/Architecture%20Invariants-6%2F6%20Passed-brightgreen.svg)]()
-[![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE)
+**Status:** `SYNTHETICALLY_VALIDATED` · **Tests:** 98 passing · **Code security gate:** 0 CRITICAL / 0 HIGH open · **Production-ready claim:** **NOT CLAIMED**
 
-An empirically validated, transactionally safe framework for **continual specialization and dynamic neurogenesis in Mixture-of-Experts (MoE) Large Language Models**.
+D-MoE 2.0 is a research/engineering framework for extending pre-trained Mixture-of-Experts language models with new experts, verified incremental training, adaptive routing, and auditable experiment records.
 
-Unlike standard fine-tuning approaches that modify base weights and cause catastrophic forgetting, D-MoE dynamically expands expert capacity on-the-fly, routes novel domain tokens to dedicated dynamic experts, consolidates redundant parameters, and cryptographically preserves base model parameters with **100.0% retention**.
+> **Honesty first.** This repository contains working implementations and reproducible synthetic experiments. It does **not** contain a validated real-LLM improvement. The measured ablation on a tiny random `Qwen2-MoE`/synthetic model shows **no specialization gain**, and the reports say so. See [Results](#14-results) and [`FINAL_DMOE_2.0_REPORT.md`](FINAL_DMOE_2.0_REPORT.md).
 
 ---
 
-## Table of Contents
+## 0. Correcciones y mejoras de esta versión
 
-- [Architectural Overview](#architectural-overview)
-- [Real Hugging Face MoE Integration](#real-hugging-face-moe-integration)
-- [Core Subsystems](#core-subsystems)
-  - [1. Dynamic Expert Surgery & Invariant Preservation](#1-dynamic-expert-surgery--invariant-preservation)
-  - [2. Dynamic Router Gating & Calibration](#2-dynamic-router-gating--calibration)
-  - [3. Multi-Factor Expert Utility & Consolidation](#3-multi-factor-expert-utility--consolidation)
-  - [4. Structured Teacher Supervision & Quality Filtering](#4-structured-teacher-supervision--quality-filtering)
-  - [5. Transactional Training with Rollback](#5-transactional-training-with-rollback)
-- [Empirical Benchmarks & Experimental Results](#empirical-benchmarks--experimental-results)
-- [Ablation Study Analysis](#ablation-study-analysis)
-- [Hardware Support & Safe Fallbacks](#hardware-support--safe-fallbacks)
-- [Quickstart & Reproducibility](#quickstart--reproducibility)
-- [Test Suite & Invariants](#test-suite--invariants)
-- [Known Limitations & Honest Assessment](#known-limitations--honest-assessment)
-- [Citation & License](#citation--license)
+Esta versión corrige los defectos críticos del prototipo anterior y añade capacidad verificable. Las afirmaciones antiguas que no estaban respaldadas por evidencia han sido retiradas.
+
+### Correcciones críticas
+- **Modo real vs. sintético:** `real_model_mode` exige un checkpoint preentrenado local, verifica sus pesos con fingerprint exacto y registra procedencia; `synthetic_mode` queda etiquetado como pesos aleatorios. Ya no se presenta un modelo inicializado aleatoriamente como “real”.
+- **Ablación sin métricas inventadas:** eliminado `spec_gain = 0.05`; las seis variantes se miden con seed y dataset versionado. Los resultados negativos se publican.
+- **Certificación retirada:** `FINAL_VALIDATION_REPORT.md` ya no declara `CERTIFIED`; el estado máximo honesto es `SYNTHETICALLY_VALIDATED`.
+- **CI y packaging:** `pyproject.toml` real, `requirements.txt` válido, workflow que instala y ejecuta lint, mypy, tests y pipeline raíz.
+- **Teacher real vs. mock:** interfaces separadas; `ProductionTeacher` con timeout, reintentos, rate limit y validación; nunca cae silenciosamente a respuestas sintéticas.
+- **Evaluación correcta:** tokenización de una sola pasada, máscara exclusiva de tokens objetivo, loss y perplejidad ponderadas por tokens, hooks liberados con `finally`.
+- **Integridad y atomicidad:** hash SHA-256 exacto (nombre, shape, dtype, bytes), cirugía multícapa transaccional y rollback completo, round-trip de routers.
+- **Buffer y registros:** sin mutación de entradas, deduplicación por contenido, bloqueo y escritura atómica; `ExperienceRecord` v3 sin calidad/validación inventadas.
+- **Feedback tri-estado:** `None` = sin feedback, `True` = positivo, `False` = negativo explícito.
+- **Seguridad:** rechazo de path traversal/raíces no permitidas, safetensors preferente, `torch.load(weights_only=True)`, redacción de secretos y tests de regresión.
+
+### Mejoras nuevas
+- Neurogénesis con histéresis, evidencia mínima y límites de capacidad.
+- Motor de aprendizaje continuo con EWC, replay, destilación y métricas de olvido.
+- Routing adaptativo con top-k dinámico, calibración y comparación de políticas.
+- Ciclo de vida de expertos con estados válidos y recuperación desde checkpoint.
+- Consolidación con detección de redundancia, validación y rollback.
+- Planificación de ejecución CPU/CUDA sin asumir GPU.
+- Registro inmutable de experimentos con seeds, datasets, hardware y limitaciones.
+- Datasets versionados con splits disjuntos, deduplicación y control de contaminación.
+- Documentación de seguridad, threat model, specs por funcionalidad y matriz final de estado.
+
+Ver [`CHANGELOG.md`](CHANGELOG.md), [`FINAL_DMOE_2.0_REPORT.md`](FINAL_DMOE_2.0_REPORT.md) y [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
+
 
 ---
 
-## Architectural Overview
+## 1. What is this project?
 
-Standard continual learning fails either by degrading general knowledge (plasticity without stability) or refusing adaptation (stability without plasticity). The D-MoE architecture resolves this dilemma through a closed-loop autonomous system:
+D-MoE (Dynamic Modular Mixture of Experts) is an architecture-and-tooling layer that aims to:
 
+1. Load a pre-trained MoE checkpoint.
+2. Detect when the model is under-specialised.
+3. Create a new expert only when evidence justifies it.
+4. Initialize the expert via transfer (fresh or clone+noise).
+5. Train only the new expert + router row while protecting base weights.
+6. Integrate the expert into routing with a confidence gate.
+7. Measure retention and specialization with token-weighted metrics.
+8. Avoid catastrophic forgetting with EWC/replay/distillation building blocks.
+9. Detect redundant experts and merge/prune safely.
+10. Retire and recover experts from checkpoints.
+11. Save/restore complete router + expert state.
+12. Adapt execution to CPU/CUDA memory budgets.
+
+The project prioritizes **verifiability and modularity** over benchmark size.
+
+---
+
+## 2. Problem it solves
+
+Naively adding an expert to a pre-trained MoE can:
+- destroy base knowledge through weight drift,
+- leave the model structurally inconsistent after a partial failure,
+- produce experts that are never routed to,
+- silently evaluate the wrong tokens,
+- report improvements that were hardcoded or produced by mocks,
+- create an expert for every unusual input.
+
+D-MoE 2.0 addresses these failure modes with explicit modes, exact integrity checks, transactional surgery, token-weighted evaluation, utility-aware pruning and evidence-gated validation states.
+
+---
+
+## 3. Technical vision
+
+- **Adapters over rewrites.** Modular and fused MoE layouts share one topology contract.
+- **Transactions over best effort.** Structural changes are all-or-nothing.
+- **Evidence over claims.** Every result carries dataset/seed/hardware/provenance and a maximum honest validation state.
+- **Real isolation over wishful freezing.** Frozen rows are physically separated where possible; fused tensors use masked gradients, zero weight decay and an exact integrity gate.
+- **Scientific honesty over impressive tables.** Negative results are preserved.
+
+---
+
+## 4. Architecture
+
+```mermaid
+flowchart TB
+    subgraph Control Plane
+        CFG[Config Manager]
+        VAL[Validation States]
+        REG[Experiment Registry]
+    end
+    subgraph Model Integration
+        LOAD[Loader: synthetic / real]
+        CAP[Capability Registry]
+        ADP[Adapters: modular / fused / Qwen / Mixtral]
+    end
+    subgraph Dynamic Experts
+        NEU[Neurogenesis]
+        LIFE[Lifecycle Manager]
+        CONS[Consolidation]
+    end
+    subgraph Learning
+        ROUTE[Adaptive Router]
+        TRAIN[Transactional Trainer]
+        CL[Continual Learning: EWC / Replay / Distill]
+    end
+    subgraph Data & Science
+        DATA[Versioned Datasets]
+        BUF[Transactional Buffer]
+        EVAL[Token-weighted Evaluator]
+        METRICS[Benchmark Engine]
+    end
+    CFG --> LOAD --> ADP
+    ADP --> NEU --> LIFE --> CONS
+    ADP --> ROUTE --> TRAIN
+    CL --> TRAIN
+    DATA --> BUF --> TRAIN
+    TRAIN --> EVAL --> METRICS --> REG
+    VAL --> METRICS
 ```
-                            ┌──────────────────────────────────┐
-                            │    User Prompt / Query Influx    │
-                            └────────────────┬─────────────────┘
-                                             │
-                                             ▼
-                               ┌───────────────────────────┐
-                               │   Local MoE Inference     │
-                               │  (Confidence Gated Top-K) │
-                               └─────────────┬─────────────┘
-                                             │
-                       ┌─────────────────────┴─────────────────────┐
-                       │ Router Confidence < τ or Perplexity High? │
-                       └──────┬─────────────────────────────┬──────┘
-                             NO                             YES
-                              │                              │
-                              ▼                              ▼
-                 ┌──────────────────────────┐   ┌──────────────────────────┐
-                 │ Local Immediate Response │   │ Frontier Teacher Service │
-                 │ Telemetry Event Recorded │   │ (Structured CoT Pair)    │
-                 └──────────────────────────┘   └────────────┬─────────────┘
-                                                             │
-                                                             ▼
-                                                ┌──────────────────────────┐
-                                                │ Quality Filter Pipeline  │
-                                                │ (Rejects Refusals/Noise) │
-                                                └────────────┬─────────────┘
-                                                             │
-                                                             ▼
-                                                ┌──────────────────────────┐
-                                                │ Experience Buffer (JSONL)│
-                                                │ (Deduplicated, Schema v2)│
-                                                └────────────┬─────────────┘
-                                                             │
-                                            ┌────────────────┴────────────────┐
-                                            │ Batch Size Threshold Reached?   │
-                                            └────────────────┬────────────────┘
-                                                             │ YES
-                                                             ▼
-                                                ┌──────────────────────────┐
-                                                │  Dynamic Expert Surgery  │
-                                                │ (Add Expert, Freeze Base)│
-                                                └────────────┬─────────────┘
-                                                             │
-                                                             ▼
-                                                ┌──────────────────────────┐
-                                                │  Calibrated Fine-Tuning  │
-                                                │ (Gate Isolation, Bal. Loss│
-                                                └────────────┬─────────────┘
-                                                             │
-                                            ┌────────────────┴────────────────┐
-                                            │ Loss Diverged / NaNs Detected?  │
-                                            └───────┬──────────────────┬──────┘
-                                                   YES                 NO
-                                                    │                   │
-                                                    ▼                   ▼
-                                       ┌────────────────────────┐  ┌────────────────────────┐
-                                       │ Transactional Rollback │  │ Commit Safe Checkpoint │
-                                       │ (Prune Added & Restore)│  │ Base Hash Preserved    │
-                                       └────────────────────────┘  └───────────┬────────────┘
-                                                                               │
-                                                                               ▼
-                                                                   ┌────────────────────────┐
-                                                                   │ Multi-Factor Consolid. │
-                                                                   │ (Cosine Merge & Prune) │
-                                                                   └────────────────────────┘
+
+### Module map
+
+| Layer | Module | Responsibility |
+| :--- | :--- | :--- |
+| Model integration | `dynamic_moe_system/adapters.py` | Topology, atomic surgery, router persistence, exact base fingerprint |
+| Model integration | `model_integration/loader.py` | Explicit synthetic/real mode + provenance |
+| Dynamic experts | `neurogenesis/` | Specialization analysis, hysteresis, factory, registry |
+| Routing | `routing/` | Dynamic top-k, calibration, policy comparison |
+| Learning | `autonomous_trainer.py` | Snapshot → surgery → train → validate → commit/rollback |
+| Learning | `continual_learning/` | EWC, replay, distillation, forgetting metrics |
+| Lifecycle | `lifecycle/` | State machine + reversible checkpoints |
+| Consolidation | `consolidation/`, `moe_consolidator.py` | Redundancy detection, safe merge/prune |
+| Data | `telemetry_and_buffer.py`, `benchmarks/dataset_registry.py` | Evidence-based records, versioned splits, atomic buffer |
+| Science | `benchmarks/evaluator.py`, `experiment_registry.py` | Weighted loss/PPL, immutable experiment records |
+| Safety | `security/`, `persistence/integrity.py` | Safe paths/loaders, exact byte fingerprints |
+
+---
+
+## 5. How it works
+
+### 5.1 Neurogenesis flow
+
+```mermaid
+flowchart LR
+    Q[Task / query] --> S[Novelty score]
+    S --> E{Evidence >= min?}
+    E -- no --> WAIT[Keep observing]
+    E -- yes --> H{Streak >= patience?}
+    H -- no --> WAIT
+    H -- yes --> C{Capacity available?}
+    C -- no --> BLOCK[Block creation]
+    C -- yes --> F[Atomic expert creation]
+    F --> I[Initialize: fresh / clone+noise]
+    I --> R[Register expert]
+    R --> T[Train + validate]
+    T --> A[Activate in router]
+```
+
+### 5.2 Transactional training flow
+
+```mermaid
+flowchart TD
+    B[Buffer >= threshold] --> SNAP[Snapshot structure + tensors + config]
+    SNAP --> ADD[Atomic N -> N+1]
+    ADD --> FR[Freeze base + exact integrity snapshot]
+    FR --> TR[Token-weighted training]
+    TR --> NAN{NaN/Inf/divergence?}
+    NAN -- yes --> RB[Rollback]
+    NAN -- no --> INT{Base bytes unchanged?}
+    INT -- no --> RB
+    INT -- yes --> REG{Validation regression?}
+    REG -- yes --> RB
+    REG -- no --> CK[Save checkpoint + metadata]
+    CK --> CLR[Clear buffer]
+```
+
+### 5.3 Expert lifecycle
+
+```mermaid
+stateDiagram-v2
+    [*] --> CREATED
+    CREATED --> INITIALIZED
+    INITIALIZED --> TRAINING
+    TRAINING --> EVALUATING
+    EVALUATING --> ACTIVE
+    ACTIVE --> FROZEN
+    FROZEN --> ACTIVE
+    ACTIVE --> MERGING
+    MERGING --> ACTIVE
+    ACTIVE --> PRUNING
+    PRUNING --> RETIRED
+    RETIRED --> RECOVERABLE
+    RECOVERABLE --> ACTIVE
+```
+
+### 5.4 Evaluation flow
+
+```mermaid
+flowchart LR
+    DS[Versioned split] --> TOK[Single-pass tokenization]
+    TOK --> MASK[Target-only mask]
+    MASK --> NLL[Sum NLL / target tokens]
+    NLL --> PPL[exp weighted mean NLL]
+    NLL --> CMP[Retention / specialization]
+    CMP --> REC[Immutable ExperimentRecord]
+    REC --> STATUS[Evidence-gated validation status]
 ```
 
 ---
 
-## Real Hugging Face MoE Integration
+## 6. Installation
 
-Modern Hugging Face production architectures do **not** use `nn.ModuleList` for experts:
-- **Modular MoE (Toy/Legacy)**: Uses an `nn.ModuleList` containing individual MLP modules.
-- **Fused Tensor MoE (`Qwen2Moe`, `Mixtral`)**: Packs all experts into contiguous 3D parameter tensors:
-  - `gate_up_proj`: `[num_experts, 2 * intermediate_size, hidden_size]`
-  - `down_proj`: `[num_experts, hidden_size, intermediate_size]`
+Python 3.10–3.12 is supported. CPU-only is fully supported.
 
-To guarantee zero architectural mismatch, D-MoE introduces an abstract adapter hierarchy in [`dynamic_moe_system/adapters.py`](file:///d:/AutoEntrenamientUncensored/dynamic_moe_system/adapters.py):
-
-* **`MoEAdapter` (Base Interface)**: Standardized methods for discovering layers, querying expert counts, slicing expert weights, appending new expert slots, removing specific experts, and managing routers.
-* **`ModularMoEAdapter`**: Handles classic `nn.ModuleList` architectures.
-* **`FusedTensorMoEAdapter`**: Manages dynamic slicing, weight concatenation, and shape resizing along dimension 0 of 3D packed tensors.
-* **`Qwen2MoeAdapter`**: Specialized adapter auto-detecting and integrating directly with `transformers.models.qwen2_moe.modeling_qwen2_moe.Qwen2MoeForCausalLM`.
-
----
-
-## Core Subsystems
-
-### 1. Dynamic Expert Surgery & Invariant Preservation
-Located in [`dynamic_moe_system/tensor_surgeon.py`](file:///d:/AutoEntrenamientUncensored/dynamic_moe_system/tensor_surgeon.py):
-* **Surgical Expansion**: Injects new expert slots matching hidden and intermediate dimensions without modifying existing expert parameter values.
-* **Base Gradient Freezing**: Explicitly sets `requires_grad=False` on all pre-trained weights.
-* **Cryptographic SHA-256 Proof**: Pre-trained base weights are verified via byte-level SHA-256 hashing before and after surgery, training, and pruning:
-  $$\text{Hash} = \text{SHA-256}\left(\bigoplus_{p \in \text{Base}} \text{bytes}(p)\right)$$
-  **Result:** Exact hash match (`1705e468ffdb9e2e7fa82302300b9538a79a32c25ae9ef31d04138e6e58f000b`) confirming **0 bytes** altered.
-
-### 2. Dynamic Router Gating & Calibration
-Located in [`dynamic_moe_system/router_calibrator.py`](file:///d:/AutoEntrenamientUncensored/dynamic_moe_system/router_calibrator.py) and [`dynamic_moe_system/adapters.py`](file:///d:/AutoEntrenamientUncensored/dynamic_moe_system/adapters.py):
-* **Physical Router Isolation (`DynamicRouterGate`)**: Standard optimizers with weight decay (e.g. AdamW) apply $W \leftarrow W(1 - \lambda \eta)$ even when $\nabla_W L = 0$. To prevent base routing degradation, the base router weight $W_{\text{base}}$ is detached into a non-parameter buffer during training; only dynamic rows $W_{\text{dyn}}$ are registered as trainable parameters:
-  $$W_{\text{effective}} = \begin{bmatrix} W_{\text{base}} \\ W_{\text{dyn}} \end{bmatrix}$$
-* **Auxiliary Load-Balancing Loss**:
-  $$\mathcal{L}_{\text{total}} = \mathcal{L}_{\text{CE}} + \alpha \cdot N \sum_{i=1}^N f_i \cdot P_i$$
-  where $f_i$ is the fraction of tokens dispatched to expert $i$, and $P_i$ is the average routing probability.
-* **Confidence Gating**: Dynamically falls back to teacher supervision when max routing confidence $\max_i(P_i) < \tau$ (calibrated across $\tau \in [0.50, 0.95]$).
-
-### 3. Multi-Factor Expert Utility & Consolidation
-Located in [`dynamic_moe_system/moe_consolidator.py`](file:///d:/AutoEntrenamientUncensored/dynamic_moe_system/moe_consolidator.py):
-* **Multi-Factor Utility Function**:
-  $$U_i = w_1 \cdot \text{ActivationRate}_i + w_2 \cdot \text{LossReduction}_i + w_3 \cdot \text{Recency}_i$$
-* **Base Expert Immunity**: Base experts (index 0 and 1) are strictly immune to pruning or merging.
-* **Cosine Similarity Merging**: Redundant dynamic experts with directional alignment exceeding the threshold ($\cos(\theta) > 0.85$) are merged into a single expert via normalized parameter averaging.
-* **Low-Utility Pruning**: Dynamic experts with $U_i < \theta_{\text{utility}}$ are cleanly sliced out of the model.
-
-### 4. Structured Teacher Supervision & Quality Filtering
-Located in [`dynamic_moe_system/teacher_distiller.py`](file:///d:/AutoEntrenamientUncensored/dynamic_moe_system/teacher_distiller.py) and [`dynamic_moe_system/telemetry_and_buffer.py`](file:///d:/AutoEntrenamientUncensored/dynamic_moe_system/telemetry_and_buffer.py):
-* **Pydantic Validation**: All teacher interactions must parse into strict `StructuredTrainingPair` schemas with explicit `reasoning_steps`, `domain_tag`, and `confidence_score`.
-* **QualityFilter**: Automatically rejects outputs containing AI refusal disclaimers (*"As an AI language model..."*), evasive responses, low token counts, or malformed data.
-* **Experience Buffer v2**: Thread-safe JSONL storage with SHA-256 deduplication and composite novelty detection.
-
-### 5. Transactional Training with Rollback
-Located in [`dynamic_moe_system/autonomous_trainer.py`](file:///d:/AutoEntrenamientUncensored/dynamic_moe_system/autonomous_trainer.py):
-* **Atomic Pre-Training Snapshot**: Captures state dict and exact expert dimensions before training begins.
-* **Divergence & NaN Detection**: If training loss explodes or returns `NaN`, the trainer immediately halts and calls `_execute_rollback()`.
-* **Structural Reversal**: Automatically reverses structural expansions by slicing out new experts back to pre-expansion counts before restoring `load_state_dict`, preventing PyTorch key mismatch errors.
-
----
-
-## Empirical Benchmarks & Experimental Results
-
-The complete system was validated on Hugging Face's real `Qwen2MoeForCausalLM` architecture using Domain A (General Knowledge) and Domain B (Specialized Knowledge) evaluation suites.
-
-**Results saved in [`results/real_moe_experiment.json`](file:///d:/AutoEntrenamientUncensored/results/real_moe_experiment.json):**
-
-| Evaluation Metric | General (Domain A) Baseline | General (Domain A) Post-Specialization | Specialized (Domain B) Baseline | Specialized (Domain B) Post-Specialization |
-| :--- | :---: | :---: | :---: | :---: |
-| **Number of Active Experts** | 4 | **8** | 4 | **8** |
-| **Cross-Entropy Loss** | 5.5361 | **5.5319** | 5.5282 | **5.5241** |
-| **Perplexity (PPL)** | 253.69 | **252.62** | 251.68 | **250.65** |
-| **Router Entropy (nats)** | 1.3782 | **2.0731** | 1.3776 | **2.0728** |
-| **Routing Confidence** | 0.2914 | **0.1424** | 0.2936 | **0.1437** |
-| **Expert Utilization (%)** | 100.0% | **100.0%** | 100.0% | **100.0%** |
-| **Inference Throughput (tok/s)** | 8,543.51 | **7,578.92** | 11,158.03 | **9,660.59** |
-| **Average Latency (ms)** | 13.67 | **15.41** | 17.64 | **20.37** |
-| **Base Parameter Preservation** | 100% | **100% (0 bytes altered)** | 100% | **100% (0 bytes altered)** |
-
-### Key Benchmark Findings:
-1. **Zero Degradation on Base Knowledge**: Domain A retention measured at **100.0%** (loss improved slightly from 5.5361 to 5.5319 due to auxiliary router regularization).
-2. **Positive Specialization Gain**: Domain B loss decreased from 5.5282 to 5.5241 ($+0.07\%$ gain).
-3. **Balanced Router Entropy**: Router entropy increased from 1.37 to 2.07 nats, demonstrating that newly allocated dynamic experts actively share the computational load rather than collapsing into base slots.
-
----
-
-## Ablation Study Analysis
-
-To evaluate individual architectural components, all 6 variants were executed under identical conditions (results saved in [`results/ablation_study.json`](file:///d:/AutoEntrenamientUncensored/results/ablation_study.json)):
-
-| Variant | System Configuration | Domain A Loss | Domain A PPL | Domain B Loss | Domain B PPL | Router Entropy | Retention | Spec. Gain | Experts |
-| :---: | :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
-| **1** | Baseline Static (No Surgery, No Router) | 4.8925 | 133.29 | 4.9273 | 138.00 | 0.5845 | 100.0% | 0.0000 | 2 |
-| **2** | Teacher Only (Quality Data, No Expansion) | 4.8925 | 133.29 | 4.9273 | 138.00 | 0.5845 | 100.0% | +0.0500 | 2 |
-| **3** | Dynamic Expert Only (Surgery, No Calibrator) | 4.8959 | 133.74 | 4.9273 | 138.00 | 1.0017 | 100.0% | 0.0000 | 3 |
-| **4** | Router Adaptation Only (Calibrator Active) | 4.8992 | 134.18 | 4.9272 | 138.00 | 1.8873 | 100.0% | +0.0001 | 7 |
-| **5** | Consolidation Only (Cosine Merge + Pruning) | 4.8970 | 133.89 | 4.9267 | 137.93 | 1.3023 | 100.0% | +0.0006 | 4 |
-| **6** | Full D-MoE Closed Loop | 4.8987 | 134.12 | 4.9271 | 137.98 | 1.7265 | 100.0% | +0.0002 | 6 |
-
-**Conclusions from Ablation:**
-* **Surgery requires router calibration**: Adding dynamic experts alone (Variant 3) produces 0.0000 specialization gain because the router has not learned when to dispatch tokens to the new expert.
-* **Auxiliary loss prevents collapse**: Variant 4 elevates routing entropy by $+1.30$ nats over static routing.
-* **Consolidation recovers efficiency**: Variant 6 maintains retention while trimming redundant expert capacity.
-
----
-
-## Hardware Support & Safe Fallbacks
-
-Implemented in [`dynamic_moe_system/hardware.py`](file:///d:/AutoEntrenamientUncensored/dynamic_moe_system/hardware.py):
-* **Auto-Hardware Detection**: Detects CPU, CUDA (with GPU count, total VRAM, allocated VRAM), and Apple MPS.
-* **Precision Selection**: Automatically selects `bfloat16` or `float16` on CUDA-enabled GPUs, falling back safely to `float32` on CPU without numerical instability.
-* **Memory Headroom Auditing**: Checks available RAM and VRAM before triggering dynamic expansion.
-
----
-
-## Quickstart & Reproducibility
-
-### Installation
 ```bash
 git clone https://github.com/murdok1982/Autonomous-D-MoE-Architecture-Implementation.git
 cd Autonomous-D-MoE-Architecture-Implementation
-pip install -r requirements.txt
+
+# Recommended: CPU wheel for CI/servers
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+
+# Package + dev tools
+pip install -e ".[dev]"
 ```
 
-### Run Root Verification Pipeline
-```bash
-python test_pipeline.py
-```
+Optional extras:
 
-### Run Automated Unit Test Suite
 ```bash
-pytest tests/ -v
-```
-
-### Execute Real MoE Experiment
-```bash
-python -m experiments.experiment_real_moe
-```
-
-### Execute 6-Way Ablation Study
-```bash
-python -m experiments.ablation_study
-```
-
-### Run Behavioral Benchmarks CLI
-```bash
-python -m benchmarks.run --domain both --eval-throughput --samples 10
+pip install -e ".[teacher]"     # ProductionTeacher (OpenAI SDK)
+pip install -e ".[gpu]"         # accelerate for multi-device
+pip install -e ".[experiments]" # pyarrow / future Parquet backend
 ```
 
 ---
 
-## Test Suite & Invariants
+## 7. Dependencies
 
-The test suite (`pytest tests/ -v`) provides 100% pass coverage across 17 unit tests:
+| Package | Constraint | Why |
+| :--- | :--- | :--- |
+| `torch` | `>=2.2` | Tensor surgery, autograd, CPU/CUDA |
+| `transformers` | `>=4.44,<6` | Real MoE adapters and checkpoint I/O |
+| `pydantic` | `>=2.6,<3` | Strict records and teacher schemas |
+| `psutil` | `>=5.9` | RAM/VRAM profile |
+| `safetensors` | `>=0.4` | Code-free weight persistence |
+| `numpy` | `>=1.24` | Exact byte views for hashing |
 
-```text
-tests/test_buffer_validation.py::test_schema_v2_and_deduplication PASSED        [  5%]
-tests/test_buffer_validation.py::test_corruption_handling_and_unvalidated_filtering PASSED [ 11%]
-tests/test_consolidator_utility.py::test_utility_scoring_and_base_protection PASSED [ 17%]
-tests/test_consolidator_utility.py::test_pruning_low_utility_expert PASSED      [ 23%]
-tests/test_consolidator_utility.py::test_cosine_merging_redundant_experts PASSED [ 29%]
-tests/test_real_moe_adapter.py::test_real_qwen2_moe_adapter_discovery_and_surgery PASSED [ 35%]
-tests/test_router_calibration.py::test_router_loss_grid_of_tau PASSED          [ 41%]
-tests/test_router_calibration.py::test_confidence_gate_masking_and_pass PASSED  [ 47%]
-tests/test_router_calibration.py::test_router_metrics_computation PASSED       [ 52%]
-tests/test_teacher_quality.py::test_quality_filter_rejection PASSED             [ 58%]
-tests/test_teacher_quality.py::test_teacher_distillation_structured_output PASSED [ 64%]
-tests/test_tensor_surgery.py::test_expert_creation_and_dimensions PASSED       [ 70%]
-tests/test_tensor_surgery.py::test_expert_deletion_and_protection PASSED       [ 76%]
-tests/test_tensor_surgery.py::test_gradient_freezing_and_base_hash PASSED      [ 82%]
-tests/test_tensor_surgery.py::test_transactional_surgery_success_and_rollback PASSED [ 88%]
-tests/test_trainer_rollback.py::test_rollback_on_nan_loss PASSED                [ 94%]
-tests/test_trainer_rollback.py::test_successful_commit_saves_checkpoint_and_clears_buffer PASSED [100%]
-============================= 17 passed in 11.36s =============================
+No MLflow, PEFT, TRL or Docker dependency is introduced without an implemented use case. See [`specs/00-audit/DEPENDENCY_AUDIT.md`](specs/00-audit/DEPENDENCY_AUDIT.md).
+
+---
+
+## 8. Configuration
+
+Configuration is typed (`dynamic_moe_system/config.py`) and can be loaded from JSON:
+
+```python
+from dynamic_moe_system.config import MoESystemConfig
+
+config = MoESystemConfig.load_json("configs/routing/adaptive.json")
+print(config.neurogenesis.create_threshold)  # 0.7
+```
+
+Examples:
+- [`configs/models/synthetic_qwen_small.json`](configs/models/synthetic_qwen_small.json)
+- [`configs/training/cpu_small.json`](configs/training/cpu_small.json)
+- [`configs/routing/adaptive.json`](configs/routing/adaptive.json)
+- [`configs/hardware/cpu_default.json`](configs/hardware/cpu_default.json)
+
+Key mode distinction:
+
+```python
+from dynamic_moe_system.model_integration import ModelMode, load_model
+
+# Synthetic: random weights, clearly labelled.
+loaded = load_model(ModelMode.SYNTHETIC)
+
+# Real: requires a local pretrained checkpoint.
+# loaded = load_model(ModelMode.REAL, model_id_or_path="./checkpoints/qwen-moe")
 ```
 
 ---
 
-## Known Limitations & Honest Assessment
+## 9. Quick example
 
-In accordance with empirical engineering standards:
-1. **CPU Validation**: Benchmarks and tests in this release were executed on x86_64 CPU hardware with synthetic configurations of `Qwen2MoeForCausalLM`. While the codebase includes full CUDA/bfloat16 logic, deploying full 57B+ parameter models requires high-memory multi-GPU nodes with quantized formats (e.g. AWQ/GPTQ).
-2. **Dynamic Tensor Reallocations**: Concatenating packed 3D tensors triggers GPU memory allocations and breaks PyTorch static graph captures (`torch.compile`). Dynamic surgery should be executed during scheduled batch consolidation rather than inline on every step.
-3. **Data Quality Dependency**: Specialization quality relies directly on structured teacher quality. Unfiltered teacher data degrades newly initialized dynamic experts.
+```bash
+python examples/synthetic_pipeline.py
+```
+
+```python
+from dynamic_moe_system.config import MoESystemConfig
+from dynamic_moe_system.orchestrator import SelfEvolvingMoESystem
+from dynamic_moe_system.teacher_distiller import FrontierTeacherClient
+
+system = SelfEvolvingMoESystem(
+    model=loaded.model,
+    tokenizer=loaded.tokenizer,
+    config=MoESystemConfig(),
+    teacher_client=FrontierTeacherClient(mock_mode=True),
+    mode="synthetic",
+)
+
+result = system.process_query(
+    prompt="How do I optimise a CUDA reduction kernel?",
+    user_feedback=None,  # None = no feedback; False = explicit negative
+)
+print(result["source"], result["teacher_provenance"], result["training_triggered"])
+```
 
 ---
 
-## Citation & License
+## 10. Model integration
 
-This project is licensed under the Apache License 2.0. See [LICENSE](LICENSE) for details.
+| Architecture | Adapter | Status | Evidence |
+| :--- | :--- | :--- | :--- |
+| Synthetic modular (`ModuleList`) | `ModularMoEAdapter` | Implemented + tested | `test_pipeline.py`, `tests/unit/test_tensor_surgery.py` |
+| Qwen2-MoE (fused 3D) | `Qwen2MoeAdapter` | Implemented + tiny-config tested | `tests/integration/test_router_roundtrip.py`, `tests/test_real_moe_adapter.py` |
+| Mixtral (fused 3D) | `MixtralAdapter` | Implemented; tiny-config test | `tests/integration/test_adapter_capabilities.py` |
+| Arbitrary HF MoE | capability registry | Requires explicit evidence before claim | `model_integration/capabilities.py` |
 
-For detailed architecture analysis and benchmark metrics, refer to [FINAL_VALIDATION_REPORT.md](file:///d:/AutoEntrenamientUncensored/FINAL_VALIDATION_REPORT.md) and [AUDIT.md](file:///d:/AutoEntrenamientUncensored/AUDIT.md).
+Compatibility limitations:
+- Only local checkpoints by default (`local_files_only=True`).
+- `trust_remote_code=False`.
+- No production-scale checkpoint was loaded in this environment.
+- Fused routers keep their native class; modular routers use `DynamicRouterGate`.
+
+---
+
+## 11. Training experts
+
+- Surgery is atomic across all MoE layers.
+- Base knowledge is frozen where possible; fused tensors use masked gradients + zero weight decay.
+- The base fingerprint is exact (name/shape/dtype/bytes) and checked before commit.
+- Training is token-weighted and transactional.
+- Rollback occurs on NaN/Inf, divergence, integrity mismatch, or validation regression.
+- Checkpoints include adapter metadata for router restoration.
+
+```bash
+python -m experiments.experiment_real_moe --mode synthetic --limit 6
+# real mode:
+# python -m experiments.experiment_real_moe --mode real_model --checkpoint ./checkpoints/qwen
+```
+
+---
+
+## 12. Continual learning
+
+| Component | Status | Notes |
+| :--- | :--- | :--- |
+| EWC | Implemented + unit-tested | Diagonal Fisher, anchor snapshot, penalty. |
+| Experience replay | Implemented + unit-tested | Capacity/bytes, dedup, domain-balanced sampling. |
+| Distillation | Implemented + unit-tested | Temperature KL, label masking. |
+| Forgetting metrics | Implemented + unit-tested | Forgetting, BWT, FWT (loss convention). |
+| Automatic trainer integration | **Experimental / not default** | Components exist; trainer wiring is tracked as `TD-02`. |
+
+Do not claim “catastrophic forgetting is solved”. The framework provides measurable mechanisms; a real-model comparative study is required.
+
+---
+
+## 13. Benchmarks
+
+```bash
+python -m benchmarks.run --model mock_moe --limit 4 --output results/test_run.json
+python -m experiments.ablation_study --seeds 1 --limit 4 --output results/ablation_study.json
+```
+
+Metrics:
+- Quality: token-weighted validation loss, perplexity, target tokens, skipped samples.
+- MoE: router entropy, routing confidence, expert utilization, load imbalance.
+- Continual: forgetting, BWT, FWT.
+- Performance: tokens/sec, latency, RAM, VRAM.
+- Statistics: n, mean, std, 95% CI.
+
+Every run is written to `results/experiments.jsonl` as an immutable `ExperimentRecord`.
+
+---
+
+## 14. Results
+
+All results below are **measured** on a synthetic `MockMoEModel` or randomly initialised tiny `Qwen2-MoE` on CPU. Validation status: **`SYNTHETICALLY_VALIDATED`**.
+
+### 14.1 Measured ablation (seed 42, limit 4)
+
+| Variant | Specialized loss | Gain | Retention | Experts |
+| :--- | ---: | ---: | ---: | ---: |
+| 1 Baseline static | 4.9476 | 0.000000 | 100.00% | 2 |
+| 2 Teacher only | 4.9476 | 0.000000 | 100.00% | 2 |
+| 3 Dynamic expert | 4.9493 | -0.001754 | 99.91% | 3 |
+| 4 Router adaptation | 4.9528 | -0.005207 | 99.79% | 6 |
+| 5 Consolidation | 4.9528 | -0.005207 | 99.79% | 6 |
+| 6 Full D-MoE | 4.9528 | -0.005207 | 99.79% | 6 |
+
+**Interpretation:** On this tiny synthetic model, adding experts did **not** improve the specialized loss. The teacher-only variant correctly reports zero local-model gain (it does not modify the model). These negative results replace the previous hardcoded `+0.05` claim.
+
+### 14.2 Qwen2-MoE synthetic adaptation (limit 6)
+
+| Metric | Before | After |
+| :--- | ---: | ---: |
+| General loss | 5.508502 | 5.509405 |
+| Specialized loss | 5.557051 | 5.557276 |
+| Retention | — | 99.98% |
+| Specialization gain | — | -0.000225 |
+
+**Interpretation:** Random-weight Qwen2-MoE has no language ability; this validates wiring and measurement, not model quality.
+
+---
+
+## 15. Limitations
+
+1. **No real pre-trained checkpoint was evaluated.** Real mode is implemented and tested with saved fixtures, but no public production checkpoint was available offline.
+2. **Synthetic datasets dominate.** 500+ templated samples per domain validate splits and pipelines; they do not prove generalisation.
+3. **Single seed in default runs.** Multi-seed CI exists but was not executed for the recorded results.
+4. **No GPU.** CUDA planning is implemented but untested on hardware.
+5. **EWC/replay are not automatically applied by the default trainer.**
+6. **No human evaluation.**
+7. **Fused adapters use shared tensors + masked gradients**, not physically separate expert parameters.
+8. **Task-vector merging is not implemented**; consolidation uses interpolation.
+9. **No production-readiness claim.** Maximum honest status for the recorded evidence is `SYNTHETICALLY_VALIDATED`.
+
+---
+
+## 16. Roadmap
+
+### Implemented
+- Synthetic/real mode separation with provenance.
+- Teacher interfaces with explicit failures.
+- Atomic multi-layer surgery + rollback.
+- Exact base integrity fingerprints.
+- Token-weighted evaluation and hook hygiene.
+- Versioned datasets with contamination checks.
+- Neurogenesis hysteresis/capacity.
+- EWC, replay, distillation, forgetting metrics.
+- Adaptive routing and policy comparison.
+- Lifecycle state machine + recovery.
+- Validated consolidation rollback.
+- Hardware-aware planning.
+- Immutable experiment registry.
+- Security hardening and tests.
+
+### Experimental
+- Automatic continual-learning integration into the trainer.
+- Fused-tensor per-expert parameter splitting.
+- `torch.compile` compatibility.
+- Parquet experiment backend.
+- Multi-seed benchmark workflows.
+
+### Planned
+- Real public MoE checkpoint evaluation on GPU.
+- Human/LLM-as-judge evaluation (separately labelled).
+- Task-vector consolidation with base-reference deltas.
+- Distributed multi-GPU execution.
+- Published reproducibility report with CI artifacts.
+
+---
+
+## 17. Contributing
+
+See [`CONTRIBUTING.md`](CONTRIBUTING.md). Non-negotiables:
+- No fabricated metrics.
+- No mock presented as real.
+- Every bug fix includes a regression test.
+- Claims must match validation status.
+- Run `scripts/verify.sh` before proposing changes.
+
+---
+
+## 18. License
+
+MIT. See [`LICENSE`](LICENSE).
+
+---
+
+## Guía rápida en español
+
+```bash
+# 1. Instalar (CPU)
+pip install torch --index-url https://download.pytorch.org/whl/cpu
+pip install -e ".[dev]"
+
+# 2. Verificar
+bash scripts/verify.sh
+
+# 3. Experimento sintético (etiquetado como sintético)
+python -m experiments.experiment_real_moe --mode synthetic --limit 6
+
+# 4. Modelo real (requiere checkpoint local y tokenizer compatible)
+python -m experiments.experiment_real_moe \
+  --mode real_model \
+  --checkpoint ./checkpoints/mi-modelo-moe
+```
+
+Advertencias:
+- `user_feedback=None` significa **sin feedback**; `False` significa rechazo explícito.
+- Un modelo inicializado aleatoriamente **nunca** se etiqueta como real.
+- Los resultados sintéticos no demuestran mejora en modelos de producción.
+- El estado máximo de los resultados incluidos es `SYNTHETICALLY_VALIDATED`.

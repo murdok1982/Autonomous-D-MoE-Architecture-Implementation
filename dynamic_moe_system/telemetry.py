@@ -3,11 +3,11 @@ MÓDULO: dynamic_moe_system/telemetry.py
 DESCRIPCIÓN: Telemetría y observabilidad estructurada con logs en formato JSON Lines.
 """
 
-from typing import Dict, Any, Optional
+import json
 import os
 import time
-import json
 import uuid
+from typing import Any
 
 
 class TelemetryLogger:
@@ -16,12 +16,12 @@ class TelemetryLogger:
     Captura eventos del ciclo de vida (cirugía, entrenamiento, rollback, inferencia, GC).
     """
 
-    def __init__(self, log_file_path: str = "./logs/telemetry.jsonl", run_id: Optional[str] = None) -> None:
+    def __init__(self, log_file_path: str = "./logs/telemetry.jsonl", run_id: str | None = None) -> None:
         self.log_file_path = os.path.abspath(log_file_path)
         self.run_id = run_id or str(uuid.uuid4())[:8]
         os.makedirs(os.path.dirname(self.log_file_path), exist_ok=True)
 
-    def log_event(self, event_type: str, data: Dict[str, Any]) -> Dict[str, Any]:
+    def log_event(self, event_type: str, data: dict[str, Any]) -> dict[str, Any]:
         """Escribe un evento estructurado de forma atómica."""
         record = {
             "run_id": self.run_id,
@@ -35,17 +35,17 @@ class TelemetryLogger:
             f.flush()
         return record
 
-    def log_surgery(self, action: str, details: Dict[str, Any]) -> None:
+    def log_surgery(self, action: str, details: dict[str, Any]) -> None:
         self.log_event("surgery", {"action": action, **details})
 
-    def log_training(self, details: Dict[str, Any]) -> None:
+    def log_training(self, details: dict[str, Any]) -> None:
         self.log_event("training", details)
 
-    def log_rollback(self, reason: str, details: Dict[str, Any]) -> None:
+    def log_rollback(self, reason: str, details: dict[str, Any]) -> None:
         self.log_event("rollback", {"reason": reason, **details})
 
-    def log_consolidation(self, details: Dict[str, Any]) -> None:
+    def log_consolidation(self, details: dict[str, Any]) -> None:
         self.log_event("consolidation", details)
 
-    def log_inference(self, details: Dict[str, Any]) -> None:
+    def log_inference(self, details: dict[str, Any]) -> None:
         self.log_event("inference", details)

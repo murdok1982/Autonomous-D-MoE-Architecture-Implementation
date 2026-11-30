@@ -6,13 +6,13 @@ Valida que anomalías numéricas (NaN, divergencia o regresión) desencadenen ro
 import os
 import tempfile
 import threading
-import torch
-import torch.nn as nn
 
-from dynamic_moe_system.test_pipeline import MockMoEModel, MockTokenizer
+import torch
+
 from dynamic_moe_system.autonomous_trainer import AutonomousTrainer
-from dynamic_moe_system.telemetry_and_buffer import ExperienceBuffer
 from dynamic_moe_system.config import TrainingConfig
+from dynamic_moe_system.telemetry_and_buffer import ExperienceBuffer
+from dynamic_moe_system.test_pipeline import MockMoEModel, MockTokenizer
 
 
 def test_rollback_on_nan_loss():

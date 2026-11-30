@@ -5,11 +5,10 @@ Valida creación, eliminación, aislamiento de gradientes, tipos de datos y cons
 
 import pytest
 import torch
-import torch.nn as nn
 
+from dynamic_moe_system.adapters import get_moe_adapter
+from dynamic_moe_system.tensor_surgeon import DynamicMoESurgeon
 from dynamic_moe_system.test_pipeline import MockMoEModel
-from dynamic_moe_system.tensor_surgeon import DynamicMoESurgeon, DynamicRouterGate
-from dynamic_moe_system.adapters import get_moe_adapter, ModularMoEAdapter
 
 
 def test_expert_creation_and_dimensions():

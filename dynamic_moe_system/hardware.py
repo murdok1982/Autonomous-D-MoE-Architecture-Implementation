@@ -4,10 +4,10 @@ DESCRIPCIÓN: Detección automática y gestión consciente de hardware (CPU, CUD
 INVARIANTE: Ninguna función debe asumir ciegamente la existencia de CUDA ni hardcodear "cuda".
 """
 
-import os
-import psutil
 from dataclasses import dataclass
-from typing import Dict, Any, Optional
+from typing import Any
+
+import psutil
 import torch
 
 
@@ -29,7 +29,7 @@ class HardwareProfile:
     supports_bf16: bool
     recommended_dtype: torch.dtype
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return {
             "device": str(self.device),
             "device_type": self.device_type,
@@ -49,7 +49,7 @@ class HardwareProfile:
         }
 
 
-def detect_hardware(preferred_device: Optional[str] = None) -> HardwareProfile:
+def detect_hardware(preferred_device: str | None = None) -> HardwareProfile:
     """
     Inspecciona exhaustivamente el entorno de hardware y retorna un perfil completo
     con fallbacks seguros y tipos de datos recomendados.

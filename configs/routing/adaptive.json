@@ -1,0 +1,22 @@
+{
+  "routing": {
+    "tau": 0.85,
+    "lambda_target": 0.5,
+    "lambda_norm": 0.1,
+    "delta_threshold": 0.25,
+    "confidence_threshold": 0.65,
+    "entropy_threshold": 2.0,
+    "top_k": 2,
+    "max_top_k": 4,
+    "dynamic_top_k": true,
+    "load_balance_strength": 0.1
+  },
+  "neurogenesis": {
+    "create_threshold": 0.7,
+    "retire_threshold": 0.45,
+    "patience": 2,
+    "min_evidence": 2,
+    "max_experts": 8,
+    "max_experts_total": 24
+  }
+}

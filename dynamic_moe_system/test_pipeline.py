@@ -20,20 +20,19 @@ if project_root not in sys.path:
 if current_dir not in sys.path:
     sys.path.insert(0, current_dir)
 
-import shutil
 import tempfile
+from typing import Any
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from dynamic_moe_system.tensor_surgeon import DynamicMoESurgeon
-from dynamic_moe_system.router_calibrator import DynamicRouterLoss, apply_confidence_gate
 from dynamic_moe_system.moe_consolidator import MoEConsolidator
-from dynamic_moe_system.teacher_distiller import FrontierTeacherClient
-from dynamic_moe_system.telemetry_and_buffer import ExperienceBuffer, BufferDataset, NoveltyDetector
-from dynamic_moe_system.autonomous_trainer import AutonomousTrainer
 from dynamic_moe_system.orchestrator import SelfEvolvingMoESystem
-
+from dynamic_moe_system.router_calibrator import DynamicRouterLoss, apply_confidence_gate
+from dynamic_moe_system.teacher_distiller import FrontierTeacherClient
+from dynamic_moe_system.telemetry_and_buffer import ExperienceBuffer
+from dynamic_moe_system.tensor_surgeon import DynamicMoESurgeon
 
 # =====================================================================
 # ARQUITECTURA SINTÉTICA PARA VALIDACIÓN CONTROLADA
@@ -240,11 +239,11 @@ def test_2_zero_catastrophic_forgetting():
     # 5. ASERCIÓN ESTRICTA DE INMUTABILIDAD CON torch.equal
     for name, block in moe_blocks:
         # Verificar experto fundacional 0
-        for p_before, p_after in zip(snapshot_before[f"{name}.exp0"], block.experts[0].parameters()):
+        for p_before, p_after in zip(snapshot_before[f"{name}.exp0"], block.experts[0].parameters(), strict=False):
             assert torch.equal(p_before, p_after), f"VIOLACIÓN CRÍTICA: Experto fundacional 0 alterado en {name}!"
 
         # Verificar experto fundacional 1
-        for p_before, p_after in zip(snapshot_before[f"{name}.exp1"], block.experts[1].parameters()):
+        for p_before, p_after in zip(snapshot_before[f"{name}.exp1"], block.experts[1].parameters(), strict=False):
             assert torch.equal(p_before, p_after), f"VIOLACIÓN CRÍTICA: Experto fundacional 1 alterado en {name}!"
 
         # Verificar filas 0 y 1 del router
@@ -255,7 +254,7 @@ def test_2_zero_catastrophic_forgetting():
         # Verificar que el experto dinámico 2 SÍ mutó y aprendió
         exp2_changed = any(
             not torch.equal(p_before, p_after)
-            for p_before, p_after in zip(snapshot_before[f"{name}.exp2"], block.experts[2].parameters())
+            for p_before, p_after in zip(snapshot_before[f"{name}.exp2"], block.experts[2].parameters(), strict=False)
         )
         assert exp2_changed, f"El experto 2 no aprendió nada en {name}"
 
@@ -304,8 +303,8 @@ def test_3_dynamic_router_loss_and_confidence_gate():
     initial_loss = loss_fn(router_logits, gate_weight_inflated, new_expert_idx=2).item()
     for _ in range(5):
         opt.zero_grad()
-        l = loss_fn(router_logits, gate_weight_inflated, new_expert_idx=2)
-        l.backward()
+        loss_value = loss_fn(router_logits, gate_weight_inflated, new_expert_idx=2)
+        loss_value.backward()
         opt.step()
     final_loss = loss_fn(router_logits, gate_weight_inflated, new_expert_idx=2).item()
     print(f"Pérdida inicial: {initial_loss:.4f} -> Tras 5 pasos SGD: {final_loss:.4f}")
@@ -345,13 +344,13 @@ def test_4_telemetry_pruning():
     # 1. Blindaje: Intentar podar experto fundacional 0 o 1 debe fallar
     try:
         consolidator.prune_expert(layer_idx=0, expert_idx=0)
-        assert False, "Violación: Se permitió podar el experto fundacional 0!"
+        raise AssertionError("Violación: Se permitió podar el experto fundacional 0!")
     except ValueError as e:
         print(f"Bloqueo correcto de poda fundacional 0: {e}")
 
     try:
         consolidator.prune_expert(layer_idx=0, expert_idx=1)
-        assert False, "Violación: Se permitió podar el experto fundacional 1!"
+        raise AssertionError("Violación: Se permitió podar el experto fundacional 1!")
     except ValueError as e:
         print(f"Bloqueo correcto de poda fundacional 1: {e}")
 

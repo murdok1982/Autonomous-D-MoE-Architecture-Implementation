@@ -1,24 +1,29 @@
-"""
-MÓDULO: dynamic_moe_system/config.py
-DESCRIPCIÓN: Sistema centralizado de configuración con validación y tipado estricto.
-"""
+"""Central configuration with explicit modes and validated dataclasses."""
 
-from dataclasses import dataclass, field, asdict
-from typing import Dict, Any, Optional
-import os
+from __future__ import annotations
+
 import json
+import os
+from dataclasses import asdict, dataclass, field, fields
+from typing import Any
 
 
 @dataclass
 class ModelConfig:
     name: str = "mock_moe"
-    device: Optional[str] = None
+    mode: str = "synthetic"  # synthetic | real_model
+    model_id: str = "synthetic://mock_moe"
+    checkpoint_path: str | None = None
+    device: str | None = None
     dtype: str = "auto"
     hidden_dim: int = 64
     num_experts: int = 4
     num_experts_per_tok: int = 2
     max_allowed_experts: int = 8
     vocab_size: int = 256
+    max_length: int = 512
+    local_files_only: bool = True
+    trust_remote_code: bool = False
 
 
 @dataclass
@@ -28,9 +33,12 @@ class TrainingConfig:
     num_epochs: int = 3
     batch_size: int = 2
     gradient_clip: float = 1.0
-    regression_threshold: float = 0.20  # Rollback si la pérdida de validación empeora más del 20%
+    regression_threshold: float = 0.20
     patience: int = 2
     checkpoints_dir: str = "./checkpoints"
+    gradient_accumulation_steps: int = 1
+    use_mixed_precision: bool = False
+    gradient_checkpointing: bool = False
 
 
 @dataclass
@@ -41,6 +49,10 @@ class RoutingConfig:
     delta_threshold: float = 0.25
     confidence_threshold: float = 0.65
     entropy_threshold: float = 2.0
+    top_k: int = 2
+    max_top_k: int = 4
+    dynamic_top_k: bool = True
+    load_balance_strength: float = 0.1
 
 
 @dataclass
@@ -67,11 +79,14 @@ class UtilityConfig:
 
 @dataclass
 class TeacherConfig:
-    provider: str = "synthetic"  # "openai", "anthropic", "synthetic"
+    provider: str = "mock"  # mock | production
     model: str = "gpt-4o"
     timeout: float = 30.0
+    max_retries: int = 2
+    requests_per_minute: int = 60
     mock_mode: bool = True
     min_quality_score: float = 0.70
+    allow_mock_in_production: bool = False
 
 
 @dataclass
@@ -90,6 +105,58 @@ class TelemetryConfig:
 
 
 @dataclass
+class NeurogenesisConfig:
+    create_threshold: float = 0.70
+    retire_threshold: float = 0.45
+    patience: int = 2
+    min_evidence: int = 2
+    max_experts: int = 8
+    max_experts_total: int = 24
+
+
+@dataclass
+class ContinualConfig:
+    ewc_lambda: float = 0.4
+    fisher_samples: int = 16
+    replay_capacity: int = 512
+    replay_ratio: float = 0.3
+    distillation_temperature: float = 2.0
+    distillation_alpha: float = 0.5
+    forgetting_tolerance: float = 0.05
+
+
+@dataclass
+class LifecycleConfig:
+    state_file: str = "./checkpoints/expert_registry.json"
+    expert_checkpoint_dir: str = "./checkpoints/experts"
+    max_retired: int = 16
+
+
+@dataclass
+class ExecutionConfig:
+    max_batch_size: int = 8
+    min_batch_size: int = 1
+    target_ram_pct: float = 80.0
+    target_vram_pct: float = 85.0
+    prefer_mixed_precision: bool = True
+    enable_gradient_checkpointing: bool = True
+
+
+@dataclass
+class SecurityConfig:
+    allowed_checkpoint_roots: list = field(default_factory=lambda: ["./checkpoints"])
+    prefer_safetensors: bool = True
+    allow_remote_code: bool = False
+
+
+@dataclass
+class ValidationConfig:
+    require_checkpoint_verification: bool = True
+    min_seeds_for_benchmark: int = 3
+    require_security_clean: bool = True
+
+
+@dataclass
 class MoESystemConfig:
     model: ModelConfig = field(default_factory=ModelConfig)
     training: TrainingConfig = field(default_factory=TrainingConfig)
@@ -99,38 +166,47 @@ class MoESystemConfig:
     teacher: TeacherConfig = field(default_factory=TeacherConfig)
     buffer: BufferConfig = field(default_factory=BufferConfig)
     telemetry: TelemetryConfig = field(default_factory=TelemetryConfig)
+    neurogenesis: NeurogenesisConfig = field(default_factory=NeurogenesisConfig)
+    continual: ContinualConfig = field(default_factory=ContinualConfig)
+    lifecycle: LifecycleConfig = field(default_factory=LifecycleConfig)
+    execution: ExecutionConfig = field(default_factory=ExecutionConfig)
+    security: SecurityConfig = field(default_factory=SecurityConfig)
+    validation: ValidationConfig = field(default_factory=ValidationConfig)
 
-    def to_dict(self) -> Dict[str, Any]:
+    def to_dict(self) -> dict[str, Any]:
         return asdict(self)
 
     @classmethod
-    def from_dict(cls, data: Dict[str, Any]) -> "MoESystemConfig":
-        model_cfg = ModelConfig(**data.get("model", {}))
-        training_cfg = TrainingConfig(**data.get("training", {}))
-        routing_cfg = RoutingConfig(**data.get("routing", {}))
-        novelty_cfg = NoveltyConfig(**data.get("novelty", {}))
-        utility_cfg = UtilityConfig(**data.get("utility", {}))
-        teacher_cfg = TeacherConfig(**data.get("teacher", {}))
-        buffer_cfg = BufferConfig(**data.get("buffer", {}))
-        telemetry_cfg = TelemetryConfig(**data.get("telemetry", {}))
-        return cls(
-            model=model_cfg,
-            training=training_cfg,
-            routing=routing_cfg,
-            novelty=novelty_cfg,
-            utility=utility_cfg,
-            teacher=teacher_cfg,
-            buffer=buffer_cfg,
-            telemetry=telemetry_cfg,
-        )
+    def from_dict(cls, data: dict[str, Any]) -> MoESystemConfig:
+        nested = {
+            "model": ModelConfig,
+            "training": TrainingConfig,
+            "routing": RoutingConfig,
+            "novelty": NoveltyConfig,
+            "utility": UtilityConfig,
+            "teacher": TeacherConfig,
+            "buffer": BufferConfig,
+            "telemetry": TelemetryConfig,
+            "neurogenesis": NeurogenesisConfig,
+            "continual": ContinualConfig,
+            "lifecycle": LifecycleConfig,
+            "execution": ExecutionConfig,
+            "security": SecurityConfig,
+            "validation": ValidationConfig,
+        }
+        kwargs: dict[str, Any] = {}
+        for key, klass in nested.items():
+            payload = data.get(key, {})
+            allowed = {f.name for f in fields(klass)}
+            kwargs[key] = klass(**{k: v for k, v in payload.items() if k in allowed})
+        return cls(**kwargs)
 
     def save_json(self, path: str) -> None:
         os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
-        with open(path, "w", encoding="utf-8") as f:
-            json.dump(self.to_dict(), f, indent=2, ensure_ascii=False)
+        with open(path, "w", encoding="utf-8") as handle:
+            json.dump(self.to_dict(), handle, indent=2, ensure_ascii=False)
 
     @classmethod
-    def load_json(cls, path: str) -> "MoESystemConfig":
-        with open(path, "r", encoding="utf-8") as f:
-            data = json.load(f)
-        return cls.from_dict(data)
+    def load_json(cls, path: str) -> MoESystemConfig:
+        with open(path, encoding="utf-8") as handle:
+            return cls.from_dict(json.load(handle))

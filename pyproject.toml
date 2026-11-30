@@ -1,0 +1,93 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "dynamic-moe"
+version = "2.0.0"
+description = "D-MoE 2.0: dynamic modular Mixture-of-Experts with verified incremental learning"
+readme = "README.md"
+requires-python = ">=3.10"
+license = { file = "LICENSE" }
+authors = [{ name = "D-MoE Research Engineering" }]
+keywords = ["mixture-of-experts", "continual-learning", "pytorch", "transformers", "moe"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "License :: OSI Approved :: MIT License",
+  "Operating System :: OS Independent",
+]
+dependencies = [
+  "torch>=2.2",
+  "transformers>=4.44,<6",
+  "pydantic>=2.6,<3",
+  "psutil>=5.9",
+  "safetensors>=0.4",
+  "numpy>=1.24",
+]
+
+[project.optional-dependencies]
+dev = [
+  "pytest>=8.0",
+  "pytest-cov>=5.0",
+  "ruff>=0.5",
+  "mypy>=1.10",
+]
+teacher = ["openai>=1.30"]
+experiments = ["pyarrow>=15.0"]
+gpu = ["accelerate>=0.30"]
+
+[project.scripts]
+dmoe-benchmark = "benchmarks.run:main"
+
+[tool.setuptools.packages.find]
+include = ["dynamic_moe_system*", "benchmarks*", "experiments*"]
+
+[tool.pytest.ini_options]
+minversion = "8.0"
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "-ra"
+markers = [
+  "gpu: requires a CUDA device",
+  "slow: long-running or full-model test",
+  "scientific: scientific/reproducibility test",
+  "security: security regression test",
+]
+
+[tool.ruff]
+line-length = 120
+target-version = "py310"
+exclude = [".venv", "build", "dist", "results"]
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B"]
+ignore = ["E501", "B008"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/**" = ["B011"]
+"experiments/**" = ["E402"]
+"benchmarks/**" = ["E402"]
+"dynamic_moe_system/test_pipeline.py" = ["E402", "B007"]
+
+[tool.mypy]
+python_version = "3.10"
+ignore_missing_imports = true
+follow_imports = "silent"
+warn_unused_ignores = false
+warn_redundant_casts = false
+disallow_untyped_defs = false
+check_untyped_defs = false
+
+[tool.coverage.run]
+source = ["dynamic_moe_system"]
+omit = ["dynamic_moe_system/test_pipeline.py"]
+
+[tool.coverage.report]
+exclude_lines = [
+  "pragma: no cover",
+  "raise NotImplementedError",
+  "if TYPE_CHECKING:",
+]

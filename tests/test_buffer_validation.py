@@ -3,10 +3,11 @@ TESTS DE BUFFER Y VALIDACIÓN: tests/test_buffer_validation.py
 Valida cumplimiento de esquema v2, deduplicación, rechazo de corrupción y persistencia atómica.
 """
 
+import json
 import os
 import tempfile
-import json
-from dynamic_moe_system.telemetry_and_buffer import ExperienceBuffer, ExperienceRecord
+
+from dynamic_moe_system.telemetry_and_buffer import ExperienceBuffer
 
 
 def test_schema_v2_and_deduplication():
@@ -29,9 +30,12 @@ def test_schema_v2_and_deduplication():
         rec = records[0]
         assert "id" in rec
         assert "created_at" in rec
-        assert rec["schema_version"] == 2
+        assert rec["schema_version"] == 3
         assert rec["domain"] == "cuda"
         assert rec["validated"] is True
+        assert rec["validation_method"] == "caller_asserted"
+        assert rec["provenance"] == "local_caller"
+        assert rec["quality_score"] is None
 
 
 def test_corruption_handling_and_unvalidated_filtering():

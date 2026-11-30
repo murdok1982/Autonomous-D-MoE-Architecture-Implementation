@@ -8,13 +8,14 @@ INVARIANTES:
 3. Liberación determinista de memoria (gc.collect y empty_cache).
 """
 
-from typing import Dict, List, Optional, Tuple, Any, Union
 import gc
+from typing import Any, Dict, List, Optional
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
 
-from dynamic_moe_system.adapters import get_moe_adapter, ModularMoEAdapter, FusedTensorMoEAdapter, DynamicRouterGate
+from dynamic_moe_system.adapters import DynamicRouterGate, get_moe_adapter
 from dynamic_moe_system.config import UtilityConfig
 
 
@@ -27,7 +28,7 @@ class MoEConsolidator:
         self,
         model: nn.Module,
         prune_threshold: float = 0.02,
-        config: Optional[UtilityConfig] = None,
+        config: UtilityConfig | None = None,
     ) -> None:
         self.model = model
         self.config = config or UtilityConfig()
@@ -35,9 +36,9 @@ class MoEConsolidator:
         self.config.prune_threshold = self.prune_threshold
         self.adapter = get_moe_adapter(model)
 
-        self.usage_counters: Dict[int, torch.Tensor] = {}
-        self.confidence_accumulators: Dict[int, torch.Tensor] = {}
-        self.expert_domains: Dict[int, str] = {0: "foundational_general", 1: "foundational_general"}
+        self.usage_counters: dict[int, torch.Tensor] = {}
+        self.confidence_accumulators: dict[int, torch.Tensor] = {}
+        self.expert_domains: dict[int, str] = {0: "foundational_general", 1: "foundational_general"}
 
         self._init_telemetry()
 
@@ -53,7 +54,7 @@ class MoEConsolidator:
         self,
         layer_idx: int,
         expert_indices: torch.Tensor,
-        confidences: Optional[torch.Tensor] = None,
+        confidences: torch.Tensor | None = None,
     ) -> None:
         self._init_telemetry()
         if layer_idx not in self.usage_counters:
@@ -69,7 +70,7 @@ class MoEConsolidator:
 
         if confidences is not None:
             flat_conf = confidences.view(-1).cpu()
-            for idx, c in zip(valid_indices, flat_conf[:len(valid_indices)]):
+            for idx, c in zip(valid_indices, flat_conf[:len(valid_indices)], strict=False):
                 self.confidence_accumulators[layer_idx][idx] += float(c.item())
 
     def get_expert_frequencies(self, layer_idx: int) -> torch.Tensor:
@@ -166,7 +167,7 @@ class MoEConsolidator:
             if hasattr(block, "experts") and isinstance(block.experts, nn.ModuleList):
                 exp_target = block.experts[target_idx]
                 exp_prune = block.experts[prune_idx]
-                for (na, pa), (nb, pb) in zip(exp_target.named_parameters(), exp_prune.named_parameters()):
+                for (_na, pa), (_nb, pb) in zip(exp_target.named_parameters(), exp_prune.named_parameters(), strict=False):
                     pa.data.copy_(alpha_target * pa.data + (1.0 - alpha_target) * pb.data)
             elif hasattr(block, "experts") and hasattr(block.experts, "gate_up_proj"):
                 experts = block.experts
@@ -182,23 +183,59 @@ class MoEConsolidator:
         self.prune_expert(layer_idx=layer_idx, expert_idx=prune_idx)
         return True
 
-    def run_garbage_collection(self, max_allowed_experts: int = 8) -> Dict[str, Any]:
+    def run_garbage_collection(
+        self,
+        max_allowed_experts: int = 8,
+        protected_experts: Optional[set[int]] = None,
+        validation_gains: Optional[Dict[int, float]] = None,
+        loss_reductions: Optional[Dict[int, float]] = None,
+    ) -> Dict[str, Any]:
+        """Prune only when low activation *and* low multi-factor utility agree.
+
+        A rarely activated expert can be essential for a specialised domain, so
+        frequency alone is never sufficient.  Callers can protect experts
+        explicitly or supply measured validation/loss contributions.
+        """
         self._init_telemetry()
         blocks = self.adapter.get_all_moe_blocks()
         pruned_count = 0
         merged_count = 0
+        prune_details: List[Dict[str, Any]] = []
+        protected = protected_experts or set()
+        gains = validation_gains or {}
+        reductions = loss_reductions or {}
 
-        # Fase 1: Poda por telemetría baja (< prune_threshold) o utilidad negativa
+        # Phase 1: low activation + low utility.
         for layer_idx in range(len(blocks)):
             num_experts = self.adapter.get_num_experts(layer_idx)
             freqs = self.get_expert_frequencies(layer_idx)
             for exp_idx in range(num_experts - 1, 1, -1):
+                if exp_idx in protected:
+                    continue
                 freq = freqs[exp_idx].item() if exp_idx < len(freqs) else 0.0
-                if freq < self.prune_threshold:
-                    self.prune_expert(layer_idx=layer_idx, expert_idx=exp_idx)
-                    pruned_count += 1
+                if freq >= self.prune_threshold:
+                    continue
+                utility = self.compute_expert_utility(
+                    layer_idx,
+                    exp_idx,
+                    validation_gain=gains.get(exp_idx, 0.0),
+                    loss_reduction=reductions.get(exp_idx, 0.0),
+                )
+                if utility > self.config.prune_threshold:
+                    # Low frequency but demonstrated value: keep it.
+                    continue
+                self.prune_expert(layer_idx=layer_idx, expert_idx=exp_idx)
+                pruned_count += 1
+                prune_details.append(
+                    {
+                        "layer": layer_idx,
+                        "expert": exp_idx,
+                        "frequency": round(freq, 6),
+                        "utility": utility,
+                    }
+                )
 
-        # Fase 2: Fusión si se supera max_allowed_experts
+        # Phase 2: cosine merge when capacity is exceeded.
         for layer_idx in range(len(blocks)):
             while self.adapter.get_num_experts(layer_idx) > max_allowed_experts:
                 num_exp = self.adapter.get_num_experts(layer_idx)
@@ -212,9 +249,9 @@ class MoEConsolidator:
                 sim_matrix = torch.matmul(normed, normed.t())
                 sim_matrix.fill_diagonal_(-1.0)
 
-                max_val, max_idx = sim_matrix.view(-1).max(dim=0)
-                row = max_idx.item() // len(dynamic_indices)
-                col = max_idx.item() % len(dynamic_indices)
+                _max_val, max_idx = sim_matrix.view(-1).max(dim=0)
+                row = int(max_idx.item()) // len(dynamic_indices)
+                col = int(max_idx.item()) % len(dynamic_indices)
 
                 exp_a = dynamic_indices[row]
                 exp_b = dynamic_indices[col]
@@ -229,5 +266,7 @@ class MoEConsolidator:
         return {
             "pruned_experts": pruned_count,
             "merged_experts": merged_count,
+            "prune_details": prune_details,
+            "protected_experts": sorted(protected),
             "status": "success",
         }

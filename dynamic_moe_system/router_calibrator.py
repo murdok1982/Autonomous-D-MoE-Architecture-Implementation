@@ -4,8 +4,8 @@ DESCRIPCIÓN: Pérdida de balanceo dirigido para el enrutador MoE, puerta de con
              y telemetría métrica de dispersión / especialización de enrutamiento.
 """
 
-from typing import Optional, Union, Dict, List, Any
-import math
+from typing import Any
+
 import torch
 import torch.nn as nn
 import torch.nn.functional as F
@@ -103,7 +103,7 @@ def apply_confidence_gate(
     return gated_logits
 
 
-def compute_router_metrics(router_logits: Any) -> Dict[str, float]:
+def compute_router_metrics(router_logits: Any) -> dict[str, float]:
     """
     Calcula métricas rigurosas y medibles del comportamiento de enrutamiento:
     - Entropía de Shannon (dispersión)

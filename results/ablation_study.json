@@ -1,62 +1,525 @@
 {
-  "1_Baseline_Static": {
-    "loss_general": 4.8925,
-    "ppl_general": 133.29,
-    "loss_specialized": 4.9273,
-    "ppl_specialized": 138.0,
-    "router_entropy": 0.5845,
-    "retention_pct": 100.0,
-    "specialization_gain": 0.0,
-    "experts_count": 2
+  "study": "dmoE-2.0-measured-ablation",
+  "timestamp": "2026-11-30T16:13:10Z",
+  "seeds": [
+    42
+  ],
+  "datasets": {
+    "general": {
+      "id": "dmoE-general",
+      "version": "2.0.0",
+      "provenance": "synthetic_generated",
+      "counts": {
+        "train": 353,
+        "test": 77,
+        "validation": 75
+      },
+      "content_hash": "5ccfd8be72e5049a06b653d5562f777c7042072fdc54fa8759222a3bf5247f3f"
+    },
+    "specialized": {
+      "id": "dmoE-specialized",
+      "version": "2.0.0",
+      "provenance": "synthetic_generated",
+      "counts": {
+        "train": 353,
+        "test": 77,
+        "validation": 75
+      },
+      "content_hash": "32246fe6360a3f6f745053ea176d622a0f42251093ba5683c508aae4b71ca8f5"
+    }
   },
-  "2_Baseline_Teacher_Only": {
-    "loss_general": 4.8925,
-    "ppl_general": 133.29,
-    "loss_specialized": 4.9273,
-    "ppl_specialized": 138.0,
-    "router_entropy": 0.5845,
-    "retention_pct": 100.0,
-    "specialization_gain": 0.05,
-    "experts_count": 2
+  "hardware": {
+    "device": "cpu",
+    "device_type": "cpu",
+    "device_name": "CPU",
+    "cuda_available": false,
+    "gpu_count": 0,
+    "vram_total_mb": 0.0,
+    "vram_allocated_mb": 0.0,
+    "vram_reserved_mb": 0.0,
+    "vram_usage_pct": 0.0,
+    "ram_total_mb": 15756.68,
+    "ram_available_mb": 10701.92,
+    "ram_usage_pct": 32.1,
+    "supports_fp16": false,
+    "supports_bf16": false,
+    "recommended_dtype": "torch.float32"
   },
-  "3_Baseline_Dynamic_Expert": {
-    "loss_general": 4.8959,
-    "ppl_general": 133.74,
-    "loss_specialized": 4.9273,
-    "ppl_specialized": 138.0,
-    "router_entropy": 1.0017,
-    "retention_pct": 100.0,
-    "specialization_gain": 0.0,
-    "experts_count": 3
+  "variants": {
+    "1_Baseline_Static": {
+      "seeds": [
+        42
+      ],
+      "runs": 1,
+      "specialization_gain_mean": 0.0,
+      "specialization_gain_ci95": [
+        0.0,
+        0.0
+      ],
+      "retention_pct_mean": 100.0,
+      "loss_specialized_mean": 4.947557,
+      "experts_count": 2,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED"
+    },
+    "2_Baseline_Teacher_Only": {
+      "seeds": [
+        42
+      ],
+      "runs": 1,
+      "specialization_gain_mean": 0.0,
+      "specialization_gain_ci95": [
+        0.0,
+        0.0
+      ],
+      "retention_pct_mean": 100.0,
+      "loss_specialized_mean": 4.947557,
+      "experts_count": 2,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED"
+    },
+    "3_Baseline_Dynamic_Expert": {
+      "seeds": [
+        42
+      ],
+      "runs": 1,
+      "specialization_gain_mean": -0.001754,
+      "specialization_gain_ci95": [
+        -0.001754,
+        -0.001754
+      ],
+      "retention_pct_mean": 99.91,
+      "loss_specialized_mean": 4.949311,
+      "experts_count": 3,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED"
+    },
+    "4_Baseline_Router_Adaptation": {
+      "seeds": [
+        42
+      ],
+      "runs": 1,
+      "specialization_gain_mean": -0.005207,
+      "specialization_gain_ci95": [
+        -0.005207,
+        -0.005207
+      ],
+      "retention_pct_mean": 99.79,
+      "loss_specialized_mean": 4.952764,
+      "experts_count": 6,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED"
+    },
+    "5_Baseline_Consolidation": {
+      "seeds": [
+        42
+      ],
+      "runs": 1,
+      "specialization_gain_mean": -0.005207,
+      "specialization_gain_ci95": [
+        -0.005207,
+        -0.005207
+      ],
+      "retention_pct_mean": 99.79,
+      "loss_specialized_mean": 4.952764,
+      "experts_count": 6,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED"
+    },
+    "6_Full_D_MoE": {
+      "seeds": [
+        42
+      ],
+      "runs": 1,
+      "specialization_gain_mean": -0.005207,
+      "specialization_gain_ci95": [
+        -0.005207,
+        -0.005207
+      ],
+      "retention_pct_mean": 99.79,
+      "loss_specialized_mean": 4.952764,
+      "experts_count": 6,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED"
+    }
   },
-  "4_Baseline_Router_Adaptation": {
-    "loss_general": 4.8992,
-    "ppl_general": 134.18,
-    "loss_specialized": 4.9272,
-    "ppl_specialized": 138.0,
-    "router_entropy": 1.8873,
-    "retention_pct": 100.0,
-    "specialization_gain": 0.0001,
-    "experts_count": 7
-  },
-  "5_Baseline_Consolidation": {
-    "loss_general": 4.897,
-    "ppl_general": 133.89,
-    "loss_specialized": 4.9267,
-    "ppl_specialized": 137.93,
-    "router_entropy": 1.3023,
-    "retention_pct": 100.0,
-    "specialization_gain": 0.0006,
-    "experts_count": 4
-  },
-  "6_Full_D_MoE": {
-    "loss_general": 4.8987,
-    "ppl_general": 134.12,
-    "loss_specialized": 4.9271,
-    "ppl_specialized": 137.98,
-    "router_entropy": 1.7265,
-    "retention_pct": 100.0,
-    "specialization_gain": 0.0002,
-    "experts_count": 6
-  }
+  "records": [
+    {
+      "variant": "1_Baseline_Static",
+      "seed": 42,
+      "metrics": {
+        "validation_loss": 4.947557,
+        "perplexity": 140.8305,
+        "target_tokens": 428.0,
+        "skipped_samples": 0.0,
+        "router_entropy": 0.5924,
+        "routing_confidence": 0.674,
+        "expert_utilization_pct": 100.0,
+        "load_imbalance_cv": 0.0847,
+        "num_experts": 2.0,
+        "tokens_per_sec": 112320.57,
+        "avg_latency_ms": 0.9526,
+        "ram_usage_pct": 32.2,
+        "vram_allocated_mb": 0.0,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.749046,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.947557,
+        "retention_pct": 100.0,
+        "specialization_gain": 0.0,
+        "specialization_gain_pct": 0.0,
+        "experts_count": 2
+      },
+      "comparison": {
+        "retention_pct": 100.0,
+        "forgetting_pct": 0.0,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.749046,
+        "specialization_gain": 0.0,
+        "specialization_gain_pct": 0.0,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.947557,
+        "ppl_general_before": 115.474,
+        "ppl_general_after": 115.474,
+        "ppl_specialized_before": 140.8305,
+        "ppl_specialized_after": 140.8305,
+        "metrics_source": "measured"
+      },
+      "dataset_ids": [
+        "dmoE-general",
+        "dmoE-specialized"
+      ],
+      "dataset_versions": [
+        "2.0.0",
+        "2.0.0"
+      ],
+      "execution_time_sec": 0.0163,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED",
+      "limitations": [
+        "Synthetic model and synthetic datasets.",
+        "Not evidence of real-LLM generalisation."
+      ],
+      "teacher": {},
+      "model_id": "synthetic://MockMoEModel"
+    },
+    {
+      "variant": "2_Baseline_Teacher_Only",
+      "seed": 42,
+      "metrics": {
+        "validation_loss": 4.947557,
+        "perplexity": 140.8305,
+        "target_tokens": 428.0,
+        "skipped_samples": 0.0,
+        "router_entropy": 0.5924,
+        "routing_confidence": 0.674,
+        "expert_utilization_pct": 100.0,
+        "load_imbalance_cv": 0.0847,
+        "num_experts": 2.0,
+        "tokens_per_sec": 120600.51,
+        "avg_latency_ms": 0.8872,
+        "ram_usage_pct": 32.2,
+        "vram_allocated_mb": 0.0,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.749046,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.947557,
+        "retention_pct": 100.0,
+        "specialization_gain": 0.0,
+        "specialization_gain_pct": 0.0,
+        "experts_count": 2
+      },
+      "comparison": {
+        "retention_pct": 100.0,
+        "forgetting_pct": 0.0,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.749046,
+        "specialization_gain": 0.0,
+        "specialization_gain_pct": 0.0,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.947557,
+        "ppl_general_before": 115.474,
+        "ppl_general_after": 115.474,
+        "ppl_specialized_before": 140.8305,
+        "ppl_specialized_after": 140.8305,
+        "metrics_source": "measured"
+      },
+      "dataset_ids": [
+        "dmoE-general",
+        "dmoE-specialized"
+      ],
+      "dataset_versions": [
+        "2.0.0",
+        "2.0.0"
+      ],
+      "execution_time_sec": 0.0159,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED",
+      "limitations": [
+        "Synthetic model and synthetic datasets.",
+        "Not evidence of real-LLM generalisation."
+      ],
+      "teacher": {
+        "teacher_provenance": {
+          "provenance": "mock",
+          "is_synthetic": true,
+          "teacher_model": "mock-teacher-v1",
+          "teacher_type": "mock",
+          "retrieved_at": "2026-11-30T16:13:06Z",
+          "validation_status": "synthetic_template"
+        },
+        "teacher_pairs_measured": 16,
+        "teacher_latency_sec": 0.0003,
+        "local_model_modified": false
+      },
+      "model_id": "synthetic://MockMoEModel"
+    },
+    {
+      "variant": "3_Baseline_Dynamic_Expert",
+      "seed": 42,
+      "metrics": {
+        "validation_loss": 4.949311,
+        "perplexity": 141.0778,
+        "target_tokens": 428.0,
+        "skipped_samples": 0.0,
+        "router_entropy": 1.0077,
+        "routing_confidence": 0.4901,
+        "expert_utilization_pct": 100.0,
+        "load_imbalance_cv": 0.1177,
+        "num_experts": 3.0,
+        "tokens_per_sec": 78471.55,
+        "avg_latency_ms": 1.3636,
+        "ram_usage_pct": 32.2,
+        "vram_allocated_mb": 0.0,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.753113,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.949311,
+        "retention_pct": 99.91,
+        "specialization_gain": -0.001754,
+        "specialization_gain_pct": -0.04,
+        "experts_count": 3
+      },
+      "comparison": {
+        "retention_pct": 99.91,
+        "forgetting_pct": 0.09,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.753113,
+        "specialization_gain": -0.001754,
+        "specialization_gain_pct": -0.04,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.949311,
+        "ppl_general_before": 115.474,
+        "ppl_general_after": 115.9446,
+        "ppl_specialized_before": 140.8305,
+        "ppl_specialized_after": 141.0778,
+        "metrics_source": "measured"
+      },
+      "dataset_ids": [
+        "dmoE-general",
+        "dmoE-specialized"
+      ],
+      "dataset_versions": [
+        "2.0.0",
+        "2.0.0"
+      ],
+      "execution_time_sec": 0.0264,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED",
+      "limitations": [
+        "Synthetic model and synthetic datasets.",
+        "Not evidence of real-LLM generalisation."
+      ],
+      "teacher": {
+        "base_parameter_hash": "831cdac21afad462102d3f16662f0ceb0f91368e7e7459dac0e7318c3120267d",
+        "local_model_modified": true
+      },
+      "model_id": "synthetic://MockMoEModel"
+    },
+    {
+      "variant": "4_Baseline_Router_Adaptation",
+      "seed": 42,
+      "metrics": {
+        "validation_loss": 4.952764,
+        "perplexity": 141.5658,
+        "target_tokens": 428.0,
+        "skipped_samples": 0.0,
+        "router_entropy": 1.73,
+        "routing_confidence": 0.2638,
+        "expert_utilization_pct": 100.0,
+        "load_imbalance_cv": 0.1205,
+        "num_experts": 6.0,
+        "tokens_per_sec": 41989.63,
+        "avg_latency_ms": 2.5482,
+        "ram_usage_pct": 32.3,
+        "vram_allocated_mb": 0.0,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.759138,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.952764,
+        "retention_pct": 99.79,
+        "specialization_gain": -0.005207,
+        "specialization_gain_pct": -0.11,
+        "experts_count": 6
+      },
+      "comparison": {
+        "retention_pct": 99.79,
+        "forgetting_pct": 0.21,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.759138,
+        "specialization_gain": -0.005207,
+        "specialization_gain_pct": -0.11,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.952764,
+        "ppl_general_before": 115.474,
+        "ppl_general_after": 116.6453,
+        "ppl_specialized_before": 140.8305,
+        "ppl_specialized_after": 141.5658,
+        "metrics_source": "measured"
+      },
+      "dataset_ids": [
+        "dmoE-general",
+        "dmoE-specialized"
+      ],
+      "dataset_versions": [
+        "2.0.0",
+        "2.0.0"
+      ],
+      "execution_time_sec": 2.2996,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED",
+      "limitations": [
+        "Synthetic model and synthetic datasets.",
+        "Not evidence of real-LLM generalisation."
+      ],
+      "teacher": {},
+      "model_id": "synthetic://MockMoEModel"
+    },
+    {
+      "variant": "5_Baseline_Consolidation",
+      "seed": 42,
+      "metrics": {
+        "validation_loss": 4.952764,
+        "perplexity": 141.5658,
+        "target_tokens": 428.0,
+        "skipped_samples": 0.0,
+        "router_entropy": 1.73,
+        "routing_confidence": 0.2638,
+        "expert_utilization_pct": 100.0,
+        "load_imbalance_cv": 0.1205,
+        "num_experts": 6.0,
+        "tokens_per_sec": 54151.72,
+        "avg_latency_ms": 1.9759,
+        "ram_usage_pct": 32.3,
+        "vram_allocated_mb": 0.0,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.759138,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.952764,
+        "retention_pct": 99.79,
+        "specialization_gain": -0.005207,
+        "specialization_gain_pct": -0.11,
+        "experts_count": 6
+      },
+      "comparison": {
+        "retention_pct": 99.79,
+        "forgetting_pct": 0.21,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.759138,
+        "specialization_gain": -0.005207,
+        "specialization_gain_pct": -0.11,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.952764,
+        "ppl_general_before": 115.474,
+        "ppl_general_after": 116.6453,
+        "ppl_specialized_before": 140.8305,
+        "ppl_specialized_after": 141.5658,
+        "metrics_source": "measured"
+      },
+      "dataset_ids": [
+        "dmoE-general",
+        "dmoE-specialized"
+      ],
+      "dataset_versions": [
+        "2.0.0",
+        "2.0.0"
+      ],
+      "execution_time_sec": 0.7852,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED",
+      "limitations": [
+        "Synthetic model and synthetic datasets.",
+        "Not evidence of real-LLM generalisation."
+      ],
+      "teacher": {},
+      "model_id": "synthetic://MockMoEModel"
+    },
+    {
+      "variant": "6_Full_D_MoE",
+      "seed": 42,
+      "metrics": {
+        "validation_loss": 4.952764,
+        "perplexity": 141.5658,
+        "target_tokens": 428.0,
+        "skipped_samples": 0.0,
+        "router_entropy": 1.73,
+        "routing_confidence": 0.2638,
+        "expert_utilization_pct": 100.0,
+        "load_imbalance_cv": 0.1205,
+        "num_experts": 6.0,
+        "tokens_per_sec": 44208.65,
+        "avg_latency_ms": 2.4203,
+        "ram_usage_pct": 32.2,
+        "vram_allocated_mb": 0.0,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.759138,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.952764,
+        "retention_pct": 99.79,
+        "specialization_gain": -0.005207,
+        "specialization_gain_pct": -0.11,
+        "experts_count": 6
+      },
+      "comparison": {
+        "retention_pct": 99.79,
+        "forgetting_pct": 0.21,
+        "loss_general_before": 4.749046,
+        "loss_general_after": 4.759138,
+        "specialization_gain": -0.005207,
+        "specialization_gain_pct": -0.11,
+        "loss_specialized_before": 4.947557,
+        "loss_specialized_after": 4.952764,
+        "ppl_general_before": 115.474,
+        "ppl_general_after": 116.6453,
+        "ppl_specialized_before": 140.8305,
+        "ppl_specialized_after": 141.5658,
+        "metrics_source": "measured"
+      },
+      "dataset_ids": [
+        "dmoE-general",
+        "dmoE-specialized"
+      ],
+      "dataset_versions": [
+        "2.0.0",
+        "2.0.0"
+      ],
+      "execution_time_sec": 0.7817,
+      "metrics_source": "measured",
+      "validation_status": "SYNTHETICALLY_VALIDATED",
+      "limitations": [
+        "Synthetic model and synthetic datasets.",
+        "Not evidence of real-LLM generalisation."
+      ],
+      "teacher": {
+        "base_parameter_hash": "8c2911f0e586331f10f699ebed8b02b5df1e3fdf6fc47373e809e8dcc11e36e7"
+      },
+      "model_id": "synthetic://MockMoEModel"
+    }
+  ],
+  "validation_status": "SYNTHETICALLY_VALIDATED",
+  "limitations": [
+    "MockMoEModel: synthetic 2-layer architecture.",
+    "Datasets are synthetic_generated, not real corpora.",
+    "No GPU or production checkpoint was used."
+  ]
 }

@@ -3,20 +3,29 @@ MÓDULO: dynamic_moe_system/orchestrator.py
 DESCRIPCIÓN: Punto de entrada principal y orquestador del ciclo de vida continuo MoE.
 """
 
-from typing import Dict, List, Optional, Tuple, Any, Union
 import threading
+from typing import Any
+
 import torch
 import torch.nn as nn
 
 from dynamic_moe_system.adapters import get_moe_adapter
-from dynamic_moe_system.router_calibrator import apply_confidence_gate, compute_router_metrics
-from dynamic_moe_system.moe_consolidator import MoEConsolidator
-from dynamic_moe_system.teacher_distiller import FrontierTeacherClient
-from dynamic_moe_system.telemetry_and_buffer import NoveltyDetector, ExperienceBuffer
 from dynamic_moe_system.autonomous_trainer import AutonomousTrainer
 from dynamic_moe_system.config import MoESystemConfig
-from dynamic_moe_system.hardware import detect_hardware, HardwareProfile
+from dynamic_moe_system.hardware import HardwareProfile, detect_hardware
+from dynamic_moe_system.hooks import capture_router_outputs
+from dynamic_moe_system.moe_consolidator import MoEConsolidator
+from dynamic_moe_system.neurogenesis import (
+    ExpertFactory,
+    ExpertRegistry,
+    NoveltyObservation,
+    SpecializationAnalyzer,
+)
+from dynamic_moe_system.router_calibrator import apply_confidence_gate, compute_router_metrics
+from dynamic_moe_system.routing import AdaptiveRouter, RoutingPolicy
+from dynamic_moe_system.teacher_distiller import FrontierTeacherClient
 from dynamic_moe_system.telemetry import TelemetryLogger
+from dynamic_moe_system.telemetry_and_buffer import ExperienceBuffer, NoveltyDetector
 
 
 class SelfEvolvingMoESystem:
@@ -30,16 +39,18 @@ class SelfEvolvingMoESystem:
         self,
         model: nn.Module,
         tokenizer: Any,
-        config: Optional[MoESystemConfig] = None,
-        teacher_client: Optional[FrontierTeacherClient] = None,
+        config: MoESystemConfig | None = None,
+        teacher_client: FrontierTeacherClient | None = None,
         buffer_threshold: int = 10,
         gc_query_interval: int = 20,
         vram_threshold_pct: float = 85.0,
         max_allowed_experts: int = 8,
+        mode: str = "synthetic",
     ) -> None:
         self.model = model
         self.tokenizer = tokenizer
         self.config = config or MoESystemConfig()
+        self.mode = mode
 
         # Configurar adaptadores y perfil de hardware
         self.adapter = get_moe_adapter(self.model)
@@ -53,13 +64,24 @@ class SelfEvolvingMoESystem:
         self.teacher_client = teacher_client or FrontierTeacherClient(
             mock_mode=self.config.teacher.mock_mode,
             min_quality_score=self.config.teacher.min_quality_score,
+            timeout=self.config.teacher.timeout,
+            max_retries=self.config.teacher.max_retries,
+            requests_per_minute=self.config.teacher.requests_per_minute,
         )
+        teacher_is_synthetic = bool(getattr(self.teacher_client, "is_synthetic", True))
+        if mode == "real_model" and teacher_is_synthetic and not self.config.teacher.allow_mock_in_production:
+            raise ValueError(
+                "A synthetic/mock teacher cannot be used in real_model mode without explicit "
+                "config.teacher.allow_mock_in_production=True."
+            )
 
         self.inference_lock = threading.Lock()
 
         # Subsistemas modulares
         self.consolidator = MoEConsolidator(self.model, config=self.config.utility)
         self.novelty_detector = NoveltyDetector(config=self.config.novelty)
+        self.adaptive_router = AdaptiveRouter(config=self.config.routing)
+        self.specialization_analyzer = SpecializationAnalyzer(config=self.config.neurogenesis)
         self.buffer = ExperienceBuffer(buffer_file_path=self.config.buffer.file_path)
 
         self.trainer = AutonomousTrainer(
@@ -83,7 +105,7 @@ class SelfEvolvingMoESystem:
         prompt: str,
         max_new_tokens: int = 64,
         delta_threshold: float = 0.25,
-    ) -> Tuple[str, Optional[float], Optional[float], Dict[str, Any]]:
+    ) -> tuple[str, float | None, float | None, dict[str, Any]]:
         """
         Inferencia local protegida con métricas de enrutamiento y compuerta de confianza.
         """
@@ -97,29 +119,15 @@ class SelfEvolvingMoESystem:
             attention_mask = attention_mask.to(device)
 
         moe_blocks = self.adapter.get_all_moe_blocks()
-        router_outputs: Dict[str, torch.Tensor] = {}
-        hooks = []
 
-        def make_hook(name: str):
-            def hook(module: nn.Module, inp: Any, out: Any):
-                router_outputs[name] = out
-            return hook
+        with capture_router_outputs(moe_blocks) as router_outputs:
+            with torch.no_grad():
+                outputs = self.model(input_ids=input_ids, attention_mask=attention_mask)
 
-        for name, block in moe_blocks:
-            router = getattr(block, "gate", None)
-            if router is not None:
-                hooks.append(router.register_forward_hook(make_hook(name)))
+        avg_entropy: float | None = None
+        routing_metrics: dict[str, Any] = {}
 
-        with torch.no_grad():
-            outputs = self.model(input_ids=input_ids, attention_mask=attention_mask)
-
-        for h in hooks:
-            h.remove()
-
-        avg_entropy: Optional[float] = None
-        routing_metrics: Dict[str, Any] = {}
-
-        for layer_idx, (name, block) in enumerate(moe_blocks):
+        for layer_idx, (name, _block) in enumerate(moe_blocks):
             r_logits = router_outputs.get(name)
             if r_logits is not None:
                 if isinstance(r_logits, (tuple, list)):
@@ -135,6 +143,8 @@ class SelfEvolvingMoESystem:
 
                 # Calcular métricas del router
                 metrics = compute_router_metrics(r_logits)
+                adaptive = self.adaptive_router.route(r_logits, policy=RoutingPolicy.CALIBRATED)
+                metrics["adaptive_routing"] = adaptive.metrics
                 routing_metrics[f"layer_{layer_idx}"] = metrics
                 ent = metrics["router_entropy"]
                 avg_entropy = ent if avg_entropy is None else (avg_entropy + ent) / 2.0
@@ -153,12 +163,59 @@ class SelfEvolvingMoESystem:
 
         return response_text, ppl, avg_entropy, routing_metrics
 
+    def evaluate_neurogenesis(
+        self,
+        perplexity: float | None,
+        router_entropy: float | None,
+        confidence: float | None = None,
+        user_feedback: bool | None = None,
+        evidence_count: int = 1,
+        domain: str = "general",
+    ) -> dict[str, Any]:
+        """Evaluate whether the evidence justifies a new expert.
+
+        This is a proposal API; it does not mutate the model.  Call
+        :meth:`create_specialized_expert` to commit a creation.
+        """
+        observation = NoveltyObservation(
+            score=0.0,
+            evidence_count=evidence_count,
+            domain=domain,
+            perplexity=perplexity,
+            router_entropy=router_entropy,
+            confidence=confidence,
+            user_feedback=user_feedback,
+        )
+        score, _novel, _reason = self.novelty_detector.calculate_composite_novelty(
+            perplexity=perplexity,
+            router_entropy=router_entropy,
+            confidence=confidence,
+            user_feedback=user_feedback,
+        )
+        observation.score = score
+        verdict = self.specialization_analyzer.observe(
+            observation,
+            current_experts=self.adapter.get_num_experts(0),
+            max_experts=self.max_allowed_experts,
+        )
+        return verdict.to_dict()
+
+    def create_specialized_expert(self, domain: str, initializer: str = "fresh") -> dict[str, Any]:
+        """Create and register one expert using the neurogenesis factory."""
+        registry = ExpertRegistry(
+            self.config.lifecycle.state_file,
+            max_total=self.config.neurogenesis.max_experts_total,
+        )
+        factory = ExpertFactory(registry, initializer=initializer)
+        result = factory.create(self.adapter, domain=domain)
+        return result.to_dict()
+
     def process_query(
         self,
         prompt: str,
-        user_feedback: Optional[bool] = None,
+        user_feedback: bool | None = None,
         max_new_tokens: int = 64,
-    ) -> Dict[str, Any]:
+    ) -> dict[str, Any]:
         """
         Orquesta el ciclo de inferencia y autoaprendizaje reactivo continuo.
         """
@@ -191,7 +248,10 @@ class SelfEvolvingMoESystem:
                     "domain": concept_domain,
                     "task_type": p.task_type,
                     "quality_score": p.quality_score,
-                    "teacher": self.teacher_client.model_name,
+                    "teacher": teacher_resp.teacher_model,
+                    "teacher_type": teacher_resp.teacher_type,
+                    "provenance": teacher_resp.provenance,
+                    "validation_method": teacher_resp.validation_status,
                     "validated": True,
                 }
                 for p in teacher_resp.training_pairs
@@ -215,6 +275,10 @@ class SelfEvolvingMoESystem:
             "router_entropy": entropy,
             "training_triggered": training_triggered,
             "buffer_size": self.buffer.size(),
+            "mode": self.mode,
+            "teacher_provenance": (
+                teacher_resp.provenance_dict() if needs_teacher else None
+            ),
         }
         self.logger.log_inference(event_data)
 
@@ -229,4 +293,8 @@ class SelfEvolvingMoESystem:
             "routing_metrics": routing_meta,
             "training_triggered": training_triggered,
             "buffer_size": self.buffer.size(),
+            "mode": self.mode,
+            "teacher_provenance": (
+                teacher_resp.provenance_dict() if needs_teacher else None
+            ),
         }

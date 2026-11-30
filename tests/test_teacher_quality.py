@@ -3,15 +3,14 @@ TESTS DE MAESTRO Y CALIDAD: tests/test_teacher_quality.py
 Valida el filtrado de calidad, esquematización estructurada y fallback determinista.
 """
 
-from dynamic_moe_system.teacher_distiller import (
-    FrontierTeacherClient,
-    StructuredTrainingPair,
-    QualityFilter,
-)
-
-
 import pytest
 from pydantic import ValidationError
+
+from dynamic_moe_system.teacher_distiller import (
+    FrontierTeacherClient,
+    QualityFilter,
+    StructuredTrainingPair,
+)
 
 
 def test_quality_filter_rejection():
@@ -26,7 +25,7 @@ def test_quality_filter_rejection():
     )
     is_v2, reason2 = QualityFilter.is_valid_pair(p_evasion)
     assert is_v2 is False
-    assert "evasión" in reason2
+    assert "evasion" in reason2 or "evasión" in reason2
 
     # Caso 3: Puntuación de calidad baja
     p_low_qual = StructuredTrainingPair(

@@ -25,6 +25,12 @@ ENV/
 .idea/
 .vscode/
 
+# Packaging / build artifacts
+build/
+dist/
+*.egg-info/
+.eggs/
+
 # OS generated files
 .DS_Store
 Thumbs.db

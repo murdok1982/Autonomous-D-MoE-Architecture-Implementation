@@ -1,0 +1,15 @@
+{
+  "execution": {
+    "max_batch_size": 8,
+    "min_batch_size": 1,
+    "target_ram_pct": 80.0,
+    "target_vram_pct": 85.0,
+    "prefer_mixed_precision": true,
+    "enable_gradient_checkpointing": true
+  },
+  "security": {
+    "allowed_checkpoint_roots": ["./checkpoints"],
+    "prefer_safetensors": true,
+    "allow_remote_code": false
+  }
+}

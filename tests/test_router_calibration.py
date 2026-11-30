@@ -3,9 +3,8 @@ TESTS DE CALIBRACIÓN DE ROUTER: tests/test_router_calibration.py
 Valida la convergencia a través de la rejilla de tau (0.50, 0.65, 0.75, 0.85, 0.95) y métricas de dispersión.
 """
 
-import pytest
 import torch
-import torch.nn as nn
+
 from dynamic_moe_system.router_calibrator import (
     DynamicRouterLoss,
     apply_confidence_gate,

@@ -1,0 +1,2 @@
+# Convenience wrapper. The canonical dependency definition is pyproject.toml.
+-e .

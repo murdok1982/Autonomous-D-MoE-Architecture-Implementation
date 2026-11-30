@@ -3,12 +3,10 @@ TESTS DE INTEGRACIÓN CON MODELO REAL MoE (HUGGING FACE): tests/test_real_moe_ad
 Valida la compatibilidad de producción con transformers.models.qwen2_moe.Qwen2MoeForCausalLM.
 """
 
-import pytest
 import torch
-import torch.nn as nn
 from transformers import Qwen2MoeConfig, Qwen2MoeForCausalLM
 
-from dynamic_moe_system.adapters import get_moe_adapter, Qwen2MoeAdapter, FusedTensorMoEAdapter
+from dynamic_moe_system.adapters import FusedTensorMoEAdapter, Qwen2MoeAdapter, get_moe_adapter
 
 
 def test_real_qwen2_moe_adapter_discovery_and_surgery():

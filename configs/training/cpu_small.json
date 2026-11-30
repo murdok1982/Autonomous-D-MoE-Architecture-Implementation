@@ -1,0 +1,19 @@
+{
+  "training": {
+    "learning_rate": 0.001,
+    "weight_decay": 0.01,
+    "num_epochs": 1,
+    "batch_size": 2,
+    "gradient_clip": 1.0,
+    "regression_threshold": 0.2,
+    "checkpoints_dir": "./checkpoints",
+    "gradient_accumulation_steps": 1,
+    "use_mixed_precision": false,
+    "gradient_checkpointing": false
+  },
+  "buffer": {
+    "file_path": "./experience_buffer.jsonl",
+    "threshold": 4,
+    "max_samples": 1000
+  }
+}
