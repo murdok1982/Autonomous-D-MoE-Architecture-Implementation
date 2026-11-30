@@ -257,16 +257,16 @@ CLI/user ──► filesystem/checkpoint ──► PyTorch/Transformers
 
 ### 3.5 Remediated findings — verification evidence
 
-| ID | Fix evidence |
-| :--- | :--- |
-| **VULN-101** | Unsigned manifest: `ok=False`, `integrity=True`, `authentic=False`, `signature_status=unsigned`; `approve` -> `CANDIDATE`; `promote` raises “Model has no successful approval”. Test: `tests/security/test_provenance_registry.py::test_unsigned_manifest_is_not_promotable_by_default`. |
-| **VULN-102** | Negative approval -> `REJECTED`; `rollback` raises “Target version was rejected/quarantined”; positive rollback restores the recorded previous version. Test: `::test_rollback_cannot_reactivate_rejected_version`. |
-| **VULN-105** | `acquire()` rejects `ROLLED_BACK`/`ARCHIVED` regardless of lease count; PoC new lease raises; after release state becomes `ARCHIVED`. |
-| **VULN-109** | `DashboardServer(host="0.0.0.0")` raises `ValueError`; live probe: `/` 200, CSP present, `/api/snapshot` POST 405, traversal 404. Test: `test_dashboard_refuses_non_loopback_without_explicit_opt_in`. |
-| **VULN-111** | Prometheus label values escape `\`, `"`, newline; injection payload rendered escaped in exposition. |
-| **VULN-112** | `ProductionTeacher._rate_limit` guards the deque with `threading.Lock`; window check/append atomic. |
-| **VULN-115** | `ExperimentRegistry` thread + `fcntl` lock; 20 concurrent adds -> 20 records, 0 errors. |
-| **VULN-116** | Dashboard uses `realpath` for static paths; snapshot has no `cwd`/`pid`; 503 response is generic; symlink/prefix check. |
+| ID | Location | Fix evidence |
+| :--- | :--- | :--- |
+| **VULN-101** | `security/provenance.py:191-215`; `security/model_registry.py:83-96,190-249` | Unsigned manifest: `ok=False`, `integrity=True`, `authentic=False`, `signature_status=unsigned`; `approve` -> `CANDIDATE`; `promote` raises “Model has no successful approval”. Test: `tests/security/test_provenance_registry.py::test_unsigned_manifest_is_not_promotable_by_default`. |
+| **VULN-102** | `security/model_registry.py:307-347` | Negative approval -> `REJECTED`; `rollback` raises “Target version was rejected/quarantined”; positive rollback restores the recorded previous version. Test: `::test_rollback_cannot_reactivate_rejected_version`. |
+| **VULN-105** | `runtime/inference.py:178-200,267-291` | `acquire()` rejects `ROLLED_BACK`/`ARCHIVED` regardless of lease count; PoC new lease raises; after release state becomes `ARCHIVED`. |
+| **VULN-109** | `dashboard/server.py:47-54,74-133`; `cli.py:46-49` | `DashboardServer(host="0.0.0.0")` raises `ValueError`; live probe: `/` 200, CSP present, `/api/snapshot` POST 405, traversal 404. Test: `test_dashboard_refuses_non_loopback_without_explicit_opt_in`. |
+| **VULN-111** | `observability/telemetry.py:25-32` | Prometheus label values escape `\`, `"`, newline; injection payload rendered escaped in exposition. |
+| **VULN-112** | `teachers/production.py:68-96` | `ProductionTeacher._rate_limit` guards the deque with `threading.Lock`; window check/append atomic. |
+| **VULN-115** | `benchmarks/experiment_registry.py:57-121` | `ExperimentRegistry` thread + `fcntl` lock; 20 concurrent adds -> 20 records, 0 errors. |
+| **VULN-116** | `dashboard/server.py:88-116`; `observability/snapshot.py:36-47` | Dashboard uses `realpath` for static paths; snapshot has no `cwd`/`pid`; 503 response is generic; symlink/prefix check. |
 
 ---
 
