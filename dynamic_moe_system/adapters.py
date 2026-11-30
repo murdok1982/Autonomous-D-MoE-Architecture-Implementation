@@ -814,6 +814,7 @@ def load_pretrained_moe_model(
     path: str,
     model_class: Any | None = None,
     tokenizer: Any | None = None,
+    allowed_roots: list[str] | None = None,
     **kwargs: Any,
 ) -> tuple[nn.Module, MoEAdapter, dict[str, Any], Any | None]:
     """Load a model, restore dynamic routers and return metadata.
@@ -822,6 +823,15 @@ def load_pretrained_moe_model(
     """
     from transformers import AutoModelForCausalLM
 
+    from dynamic_moe_system.security.paths import UnsafePathError, validate_checkpoint_path
+
+    env_roots = os.getenv("DMOE_CHECKPOINT_ROOT")
+    roots = allowed_roots or ([item for item in env_roots.split(os.pathsep) if item] if env_roots else None)
+    if roots is None:
+        raise UnsafePathError(
+            "load_pretrained_moe_model requires allowed_roots or DMOE_CHECKPOINT_ROOT"
+        )
+    validate_checkpoint_path(path, allowed_roots=roots, must_exist=True)
     kwargs.setdefault("local_files_only", True)
     kwargs.setdefault("trust_remote_code", False)
     loader = model_class or AutoModelForCausalLM

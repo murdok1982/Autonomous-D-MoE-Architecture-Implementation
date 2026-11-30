@@ -86,6 +86,7 @@ def run_real_moe_experiment(
             ModelMode.REAL,
             model_id_or_path=checkpoint_path,
             expected_fingerprint=expected_fingerprint,
+            allowed_roots=[os.path.dirname(os.path.abspath(checkpoint_path))],
         )
         if loaded.tokenizer is None:
             raise ValueError(

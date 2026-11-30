@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import os
+import threading
 import time
 from collections import deque
 from typing import Any
@@ -65,6 +66,7 @@ class ProductionTeacher(TeacherInterface):
         self.max_tokens = max_tokens
         self.temperature = temperature
         self._timestamps: deque[float] = deque()
+        self._rate_lock = threading.Lock()
 
         resolved_key = api_key or os.getenv("OPENAI_API_KEY")
         if client is not None:
@@ -82,15 +84,16 @@ class ProductionTeacher(TeacherInterface):
             self._api_key_present = True
 
     def _rate_limit(self) -> None:
-        now = time.monotonic()
-        window_start = now - 60.0
-        while self._timestamps and self._timestamps[0] < window_start:
-            self._timestamps.popleft()
-        if len(self._timestamps) >= self.requests_per_minute:
-            wait = 60.0 - (now - self._timestamps[0]) + 0.01
-            if wait > 0:
-                time.sleep(wait)
-        self._timestamps.append(time.monotonic())
+        with self._rate_lock:
+            now = time.monotonic()
+            window_start = now - 60.0
+            while self._timestamps and self._timestamps[0] < window_start:
+                self._timestamps.popleft()
+            if len(self._timestamps) >= self.requests_per_minute:
+                wait = 60.0 - (now - self._timestamps[0]) + 0.01
+                if wait > 0:
+                    time.sleep(wait)
+            self._timestamps.append(time.monotonic())
 
     def _call_once(self, messages: list[dict]) -> TeacherDistillationResponse:
         self._rate_limit()

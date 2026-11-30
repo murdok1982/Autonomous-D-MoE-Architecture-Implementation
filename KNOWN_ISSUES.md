@@ -1,27 +1,31 @@
 # KNOWN ISSUES
 
-## Scientific / validation
-1. **No real pre-trained checkpoint evaluated.** Real mode is implemented and tested with saved fixtures, not a public production model. Status capped at `REAL_MODEL_VALIDATED` in principle, but the recorded results are `SYNTHETICALLY_VALIDATED`.
-2. **Synthetic datasets.** The 500+ samples/domain are templated `synthetic_generated` data. They validate splits/pipelines, not generalisation.
-3. **Single seed** in recorded results. Multi-seed support exists but was not run for the published JSON.
-4. **No human evaluation.**
-5. **No GPU execution.** CUDA planning is implemented, but not benchmarked on hardware.
-6. **Negative synthetic gains.** Expert addition did not improve specialized loss on the tiny synthetic model. This is reported, not hidden.
+This file is kept for traceability. The authoritative, expanded register is `KNOWN_LIMITATIONS.md`.
 
-## Engineering
-7. **EWC/replay not auto-applied** by `AutonomousTrainer` (TD-02). Components are tested but integration is experimental.
-8. **Fused base protection** uses masked gradients + zero weight decay + integrity gate, not physically separate per-expert parameters.
-9. **Consolidation uses weight interpolation**, not task-vector arithmetic.
-10. **`torch.compile` compatibility** of in-place tensor resizing is untested.
-11. **Activation memory estimator** is conservative/heuristic.
-12. **CI confidence intervals** use normal approximation, not t-distribution.
-13. **Fused router class** is architecture-native; `DynamicRouterGate` applies to modular adapters.
-14. **No Parquet backend**; JSONL is the supported format.
-15. **No OS sandbox**; security guarantees are library-level, not process isolation.
+## Resolved in 3.0
+- Train/validation leakage through buffer splitting — resolved with explicit holdout + leakage detection.
+- Global inference lock during training — resolved with `InferencePlane` leases/version swapping.
+- Continual learning not wired into the trainer — resolved with `ContinualLearningEngine`.
+- Silent config key dropping — resolved with strict Pydantic v2.
+- No expert identity/lineage — resolved with Expert Genome.
+- No reversible pruning/splitting — resolved with snapshots, artifacts, quarantine and rollback.
+- No provenance registry — resolved with manifests, optional Ed25519 and ModelRegistry.
 
-## Documentation
-16. Legacy Spanish module docstrings coexist with English technical docs.
-17. Some historical files (`AUDIT.md`) remain for traceability; the authoritative audit is `specs/00-audit/`.
+## Still open
+1. No real pre-trained MoE checkpoint evaluated.
+2. No GPU/CUDA execution evidence.
+3. No live vLLM engine.
+4. No multi-node/expert-parallel execution.
+5. Synthetic datasets dominate; no real-language quality claim.
+6. Three seeds only in the protocol demo; normal-approximation CI.
+7. Gradient projection is diagonal attenuation, not full orthogonal GPM.
+8. Prune restore changes expert index (router row order).
+9. JSON registries are single-writer; no cross-process transaction.
+10. Dashboard is unauthenticated/read-only and localhost-oriented.
+11. No human evaluation or independent scientific review.
+12. No energy measurements.
+13. Fused adapters use masked gradients, not physically separate expert parameters.
+14. `torch.compile`/CUDA graph hot-swap not supported or claimed.
+15. Checkpoint compression flag is reserved, not implemented.
 
-## Accepted risks
-- See `specs/00-audit/RISK_REGISTER.md` R-09, R-11, R-16.
+See `KNOWN_LIMITATIONS.md` for the full list and `SECURITY_AUDIT.md` for security status.

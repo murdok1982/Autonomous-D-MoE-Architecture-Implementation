@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "dynamic-moe"
-version = "2.0.0"
-description = "D-MoE 2.0: dynamic modular Mixture-of-Experts with verified incremental learning"
+version = "3.0.0"
+description = "D-MoE 3.0: autonomous dynamic Mixture-of-Experts research platform with verified evolution, continual learning and zero-downtime runtime"
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
@@ -34,16 +34,22 @@ dev = [
   "pytest-cov>=5.0",
   "ruff>=0.5",
   "mypy>=1.10",
+  "pip-audit>=2.7",
 ]
 teacher = ["openai>=1.30"]
 experiments = ["pyarrow>=15.0"]
 gpu = ["accelerate>=0.30"]
+security = ["cryptography>=42"]
 
 [project.scripts]
 dmoe-benchmark = "benchmarks.run:main"
+dmoe = "dynamic_moe_system.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["dynamic_moe_system*", "benchmarks*", "experiments*"]
+
+[tool.setuptools.package-data]
+dynamic_moe_system = ["dashboard/static/*"]
 
 [tool.pytest.ini_options]
 minversion = "8.0"
@@ -55,6 +61,7 @@ markers = [
   "slow: long-running or full-model test",
   "scientific: scientific/reproducibility test",
   "security: security regression test",
+  "distributed: requires a multi-process torch.distributed backend",
 ]
 
 [tool.ruff]

@@ -146,7 +146,16 @@ def redact_mapping(payload: Mapping[str, Any]) -> dict[str, Any]:
         elif isinstance(value, Mapping):
             out[key] = redact_mapping(value)
         elif isinstance(value, list):
-            out[key] = [redact_secrets(v) if isinstance(v, str) else v for v in value]
+            out[key] = [
+                redact_secrets(v)
+                if isinstance(v, str)
+                else redact_mapping(v)
+                if isinstance(v, Mapping)
+                else [redact_secrets(x) if isinstance(x, str) else x for x in v]
+                if isinstance(v, list)
+                else v
+                for v in value
+            ]
         else:
             out[key] = value
     return out

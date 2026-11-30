@@ -2,6 +2,45 @@
 
 All notable changes to D-MoE are documented here. This project follows semantic versioning for the package; scientific validation status is tracked separately.
 
+## [3.0.0] — 2026-11-30
+
+### Added
+- Strict Pydantic v2 configuration with schema v3 and v1/v2 migrations; unknown keys rejected.
+- Independent validation datasets, leakage detection, `VERIFIED_HOLDOUT`/`UNVERIFIED_NO_HOLDOUT` statuses.
+- Integrated continual learning: online EWC, stratified replay, KD/LwF, diagonal gradient projection, boundary/drift detectors.
+- Expert Genome, safetensors artifact store with SHA-256, atomic registry with revisions, lineage DAG, lifecycle enforcement.
+- Reversible evolution: bounded mutation, activation-clustering split with gain/retention gate, utility + quarantine pruning, meta-learning bandit.
+- Functional consolidation: activation/behavior signatures, Fisher-weighted merge, validated rollback.
+- Zero-downtime runtime: immutable versions, request leases, shadow mode, atomic promotion, draining, rollback, fingerprint checks.
+- L1/L2/L3 expert memory manager with LRU/LFU/hybrid eviction and leased-expert protection.
+- Truthful backend capability matrix and optional vLLM control-plane adapter (no simulated engine).
+- Advanced routing strategies and multi-objective health monitor/fallback.
+- Artifact manifests, optional Ed25519 signatures, model registry approvals/deployment history/rollback.
+- Secret scanner and CycloneDX-style SBOM generator.
+- Metrics, Prometheus exposition, structured redacted logs, tracing, snapshot and read-only dashboard with 10 panels.
+- Real 2-process gloo smoke, verified sharded checkpoints, expert placement planner (`PLANNED_NOT_EXECUTED`).
+- Eight proposal-only research agents, governance and labelled digital twin.
+- Multi-seed protocol with reproducibility manifest, 95% CI and Markdown report.
+- Runtime MoE capability discovery.
+- Full SDD tree `specs/00`–`specs/10`, ADRs, requirements matrix and final 3.0 deliverables.
+
+### Changed
+- `AutonomousTrainer` no longer holds a global inference lock; training uses a dedicated cycle lock and legacy lock is API-compatible only.
+- `AutonomousTrainer` never reuses training samples as validation.
+- `SelfEvolvingMoESystem` now wires a `ContinualLearningEngine` and accepts optional holdout/task loaders.
+- Package version is 3.0.0; `dmoe` CLI entry point added.
+
+### Fixed
+- Validation data leakage through buffer splitting.
+- Silent config key dropping.
+- Inference/evolution coupling.
+- In-place mutation before promotion (fingerprint verifies candidates).
+- Pruning without quarantine or archive.
+- Pruning frequency-only risk (rare-domain protection + utility).
+
+### Known limitations
+See `KNOWN_LIMITATIONS.md`. No real-model, GPU, live vLLM, multi-node or production claim.
+
 ## [2.0.0] — 2026-11-30
 
 ### Added

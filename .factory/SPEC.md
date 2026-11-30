@@ -1,7 +1,7 @@
 # PROJECT SPECIFICATION (SINGLE SOURCE OF TRUTH)
 
-- **Project Name:** D-MoE 2.0 — Dynamic Modular Mixture of Experts
-- **Status:** `IN_PROGRESS`
+- **Project Name:** D-MoE 3.0 — Autonomous Dynamic Mixture of Experts
+- **Status:** `COMPLETED (RESEARCH RELEASE)`
 - **Target Stack:** Python 3.10–3.12 + PyTorch 2.x (CPU/CUDA) + Hugging Face Transformers + Pydantic v2 + Pytest + Ruff + Mypy
 - **Last Updated By:** `@architect`
 
@@ -139,14 +139,84 @@
 
 ---
 
+### Feature 3.0-A: Strict Configuration
+- **REQ-30:** Configuration rejects unknown keys, validates ranges/cross-field invariants and migrates legacy schemas explicitly.
+  - [x] **AC-28:** Unknown top-level or nested key raises `ConfigError`; v1/v2 documents migrate to schema 3; invalid ranges fail.
+    - *Verification Test:* `tests/unit/test_config_strict.py`
+- **REQ-31:** Validation datasets are independent; leakage is detected; missing holdout is labelled unverified, never reused.
+  - [x] **AC-29:** Trainer with holdout reports `VERIFIED_HOLDOUT`; overlap blocks before surgery; missing holdout reports `UNVERIFIED_NO_HOLDOUT`.
+    - *Verification Test:* `tests/integration/test_continual_trainer.py`
+
+### Feature 3.0-B: Expert Genome & Evolution
+- **REQ-32:** Persistent expert genome identity, lineage, artifact hashes, lifecycle and revisions.
+  - [x] **AC-30:** Artifact tampering is detected; APPROVED/ACTIVE requires a passing evaluation; rollback restores a revision.
+    - *Verification Test:* `tests/unit/test_expert_genome.py`
+- **REQ-33:** Reversible mutation, evidence-gated splitting, utility-aware pruning with quarantine, and meta-learning selection.
+  - [x] **AC-31:** Mutation above the relative-delta limit rolls back; split without substructure is rejected; pruning requires quarantine cycles; restore is functional.
+    - *Verification Test:* `tests/unit/test_evolution_operations.py`
+- **REQ-34:** Functional consolidation with activation/behavior signatures, Fisher merge and validation rollback.
+  - [x] **AC-32:** Dissimilar experts are rejected without mutation; validated Fisher merge removes the redundant expert.
+    - *Verification Test:* `tests/unit/test_consolidation_strategies.py`
+
+### Feature 3.0-C: Continual Learning & Routing
+- **REQ-35:** Online EWC, replay, KD/LwF and gradient projection are switchable and wired into training.
+  - [x] **AC-33:** Training usage counters record LwF/replay/EWC, and forgetting is measured on task loaders.
+    - *Verification Test:* `tests/integration/test_continual_trainer.py`
+- **REQ-36:** Interchangeable advanced routing with multi-objective scoring, health detection and fallback.
+  - [x] **AC-34:** All strategies normalise weights; saturation changes routing; health flags collapse and provides fallback.
+    - *Verification Test:* `tests/unit/test_routing_strategies.py`
+
+### Feature 3.0-D: Zero-Downtime Runtime & Memory
+- **REQ-37:** Candidate training runs on an isolated copy while inference continues; promotion is atomic with leases and rollback.
+  - [x] **AC-35:** At least one request is served during candidate training; active fingerprint is unchanged; old lease drains to ARCHIVED; rollback restores previous.
+    - *Verification Test:* `tests/integration/test_zero_downtime_runtime.py`
+- **REQ-38:** Multi-level memory manager persists L3 artifacts and evicts only unleased experts.
+  - [x] **AC-36:** Round-trip is exact; leased experts raise on eviction; oversized experts are rejected.
+    - *Verification Test:* `tests/unit/test_memory_manager.py`
+- **REQ-39:** Backend capabilities are declared truthfully; vLLM is optional and never simulated.
+  - [x] **AC-37:** CUDA-graph/KV-cache claims are false for eager backend; vLLM without install raises.
+    - *Verification Test:* `tests/unit/test_backends_security.py`
+
+### Feature 3.0-E: Security, Observability, Distributed, Agents
+- **REQ-40:** Manifest hashes, optional signatures, model registry approvals and rollback.
+  - [x] **AC-38:** Tampering fails verification; unsigned is explicit; approval requires tests/security/manifest; promotion requires approval.
+    - *Verification Test:* `tests/security/test_provenance_registry.py`
+- **REQ-41:** Metrics, structured logs, tracing, snapshot and read-only dashboard with security headers.
+  - [x] **AC-39:** Prometheus text/percentiles work; secrets are redacted; dashboard API serves snapshot and emits CSP.
+    - *Verification Test:* `tests/unit/test_observability_dashboard.py`
+- **REQ-42:** Real 2-process gloo smoke, verified sharded checkpoints and placement planning (execution not claimed).
+  - [x] **AC-40:** All-reduce equals expected value in 2 processes; shard corruption is detected; plan is labelled `PLANNED_NOT_EXECUTED`.
+    - *Verification Test:* `tests/integration/test_distributed_prereqs.py`
+- **REQ-43:** Proposal-only multi-agent research with governance and digital twin evidence labels.
+  - [x] **AC-41:** Agents propose experiments but cannot promote/disable security; digital twin labels SIMULATED and no quality field.
+    - *Verification Test:* `tests/unit/test_intelligence.py`
+- **REQ-44:** Multi-seed protocol with reproducibility manifest, CI and honest reports.
+  - [x] **AC-42:** Three seeds produce aggregates/CI; unmeasured metrics are rejected; real mode requires checkpoint.
+    - *Verification Test:* `tests/scientific/test_protocol.py`
+- **REQ-45:** Runtime capability discovery without architecture assumptions.
+  - [x] **AC-43:** Discovery reports layers/experts/format/limitations from inspection.
+    - *Verification Test:* `tests/unit/test_model_discovery.py`
+
+### Blocked / Not Claimed (3.0)
+- **REQ-46:** Real pre-trained MoE benchmark — BLOCKED: no checkpoint available offline; no download authorized.
+- **REQ-47:** CUDA execution evidence — BLOCKED: no GPU in reference environment; GPU workflow prepared, not run.
+- **REQ-48:** Live vLLM engine integration — BLOCKED: vLLM not installed; adapter capability-gated, no fake engine.
+- **REQ-49:** Multi-node / expert-parallel execution — BLOCKED: only gloo smoke and planning are verified.
+- **REQ-50:** Production readiness — BLOCKED by definition: requires human scientific review and operational evidence.
+
+---
+
 ## 4. UI/UX & AESTHETIC CONTRACT (`@ui-artisan` Gate)
 
-Este proyecto es una librería/CLI científica, no una aplicación web. El contrato visual aplica a:
+El núcleo es una librería/CLI científica. Se incluye un dashboard **opcional y de solo lectura** (`dynamic_moe_system/dashboard/`) que consume un snapshot JSON y nunca muta modelos.
 
-- **Visual Direction:** Informes Markdown técnicos, tablas claras, diagramas Mermaid, sin decoración engañosa.
-- **Design Tokens:** N/A (sin frontend).
-- **Mandatory UI States:** N/A.
-- **Responsiveness & Accessibility:** Documentación legible en GitHub; diagramas con texto alternativo.
+- **Visual Direction:** consola de investigación oscura, acento ámbar, tipografía monoespaciada para métricas, sin decoración engañosa.
+- **Design Tokens:** definidos como variables CSS (`--bg`, `--surface`, `--accent`, `--teal`, `--danger`, escala de espaciado, radios).
+- **Mandatory UI States:** skeleton de carga, estado vacío por panel, banner de error, indicador de conexión Live/Offline.
+- **Panels:** Overview, Topology, Lifecycle, Evolution, Continual, Routing, Memory, Models, Security, Observability.
+- **Seguridad:** CSP restrictiva, `X-Frame-Options: DENY`, `nosniff`, renderizado DOM con `textContent` (sin `innerHTML` de datos), solo GET, bind local por defecto.
+- **Responsiveness & Accessibility:** 375px/768px/1440px, navegación accesible, foco visible, `prefers-reduced-motion`, contraste AA.
+- **Headless:** el sistema funciona sin dashboard; el dashboard requiere un snapshot existente.
 
 ---
 

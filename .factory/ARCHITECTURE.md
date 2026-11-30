@@ -1,7 +1,7 @@
 # SYSTEM ARCHITECTURE & DESIGN SYSTEM BLUEPRINT
 
-- **Project Name:** D-MoE 2.0 — Dynamic Modular Mixture of Experts
-- **Architecture Status:** `LOCKED`
+- **Project Name:** D-MoE 3.0 — Autonomous Dynamic Mixture of Experts
+- **Architecture Status:** `LOCKED` for the 3.0 reference implementation
 - **Primary Runtime & Stack:** Python 3.10–3.12 + PyTorch 2.x (CPU/CUDA) + Hugging Face Transformers 4.44–5.x + Pydantic v2 + Pytest + Ruff + Mypy
 - **Last Updated By:** `@architect`
 
@@ -76,6 +76,61 @@ specs/                           # Audit, constitution, feature specs, security
 tests/unit|integration|scientific|security
 results/                         # Measured JSON outputs + experiment registry
 ```
+
+---
+
+### 2.1 D-MoE 3.0 module additions
+
+```text
+dynamic_moe_system/
+├── config.py                    # Pydantic v2 strict, versioned, migrations
+├── core/
+│   ├── events.py                # hash-chained audit EventBus
+│   └── policies.py              # PromotionPolicy / GateResult / PromotionEvidence
+├── expert_genome/
+│   ├── models.py                # ExpertGenome + lifecycle states
+│   ├── artifacts.py             # safetensors + SHA-256 artifacts
+│   ├── registry.py              # atomic JSON registry + revisions/rollback
+│   ├── lineage.py               # DAG with cycle detection
+│   └── manager.py               # creation, evaluation, transitions, stats
+├── evolution/
+│   ├── access.py                # tensor views / snapshot / copy
+│   ├── mutate.py                # bounded reversible mutations
+│   ├── split.py                 # activation clustering + gain/retention gate
+│   ├── prune.py                 # utility scoring + quarantine + restore
+│   ├── meta.py                  # UCB / epsilon-greedy strategy bandit
+│   └── engine.py                # quality-first orchestration
+├── continual_learning/
+│   └── engine.py                # online EWC, replay, KD/LwF, projection, drift
+├── runtime/
+│   ├── versions.py              # immutable version + exact fingerprint
+│   ├── inference.py             # InferencePlane, leases, shadow, rollback
+│   ├── controller.py            # ZeroDowntimeController (train/promote)
+│   ├── memory.py                # L1/L2/L3, LRU/LFU/hybrid, safe eviction
+│   ├── backends.py              # truthful capability matrix
+│   └── vllm_adapter.py          # optional control-plane adapter
+├── routing/strategies.py        # top-k/hierarchical/load/confidence/domain/adaptive
+├── consolidation/strategies.py  # activation/functional/Fisher consolidation
+├── security/
+│   ├── provenance.py            # manifests + optional Ed25519
+│   ├── model_registry.py        # approvals, deployment, rollback
+│   └── scanner.py               # secret scan + SBOM
+├── observability/               # metrics, logs, traces, snapshot
+├── dashboard/                   # stdlib read-only API + static SPA
+├── distributed/                 # gloo smoke, shards, placement planner
+├── intelligence/                # proposal-only agents, governance, digital twin
+└── model_integration/discovery.py
+```
+
+**Plane separation:** Inference Plane = `runtime.inference`; Evolution Plane =
+`evolution` + `autonomous_trainer`; Control Plane = `runtime.controller` +
+`core.policies` + `security.model_registry`; Observability Plane =
+`observability` + `dashboard` + `core.events`.
+
+**Concurrency contract:** active model objects are never mutated in place by the
+runtime; promotion swaps a reference under a lock; requests hold leases; retired
+versions are archived only after lease release. This is process-local and not
+claimed for CUDA graphs or vLLM.
 
 ---
 
@@ -156,4 +211,15 @@ This repository is a research library/CLI. No web UI is shipped. The interface c
 - **ADR-005:** Validation states are an enum with evidence requirements; reports cannot overclaim.
 - **ADR-006:** Experiment metrics are immutable and only `metrics_source="measured"` is accepted.
 - **ADR-007:** Synthetic datasets include explicit provenance and never claim real-world generalisation.
-- **Circuit Breaker:** No task reached 3/3 failures; see `.factory/TASKS.md`.
+- **ADR-008:** Configuration uses Pydantic v2 with `extra="forbid"`; silent key dropping is a data-loss bug.
+- **ADR-009:** Inference and evolution are separated by immutable version handles and leases; no global lock is held during training.
+- **ADR-010:** Expert artifacts are content-addressed safetensors; genome metadata stores references and hashes, never tensors.
+- **ADR-011:** Genome promotion requires a passing recorded evaluation and verified artifacts; lineage is append-only.
+- **ADR-012:** Splits require activation substructure plus measured gain and retention; otherwise the model is rolled back.
+- **ADR-013:** Pruning uses utility + quarantine cycles; restoration appends the expert and records the index change.
+- **ADR-014:** Continual-learning techniques are individually switchable and measured; no "forgetting solved" claim.
+- **ADR-015:** Backend capabilities are declared per backend; unsupported operations raise instead of being simulated.
+- **ADR-016:** Hash integrity is not authenticity; Ed25519 signatures are optional and unsigned manifests are labelled.
+- **ADR-017:** Agents can only propose experiments; governance rejects production mutations and requires humans for high risk.
+- **ADR-018:** Distributed claims are limited to a real 2-process gloo smoke, verified shards and planning; no multi-node claim.
+- **Circuit Breaker:** No D-MoE 3.0 task reached 3/3 failures; see `.factory/TASKS.md`.

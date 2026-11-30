@@ -1,3 +1,5 @@
+> **Historical document (D-MoE 2.0).** Superseded by `FINAL_DMOE_3.0_REPORT.md` and `SCIENTIFIC_VALIDATION.md`. Kept for traceability; do not use its status for 3.0 claims.
+
 # Dynamic Mixture-of-Experts (D-MoE) — Corrected Validation Report
 
 **Repository:** `Autonomous-D-MoE-Architecture-Implementation`  

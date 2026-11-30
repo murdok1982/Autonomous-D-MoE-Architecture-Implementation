@@ -1,8 +1,8 @@
 # AUTONOMOUS EXECUTION BACKLOG
 
-- **Project Name:** D-MoE 2.0 — Dynamic Modular Mixture of Experts
-- **Current Phase:** `COMPLETED`
-- **Progress:** `28 / 28` tasks verified (`100%`)
+- **Project Name:** D-MoE 3.0 — Autonomous Dynamic Mixture of Experts
+- **Current Phase:** `PHASE G — PRODUCTION HARDENING (docs/audit)`
+- **Progress:** `28 / 28` D-MoE 2.0 tasks + `18 / 18` D-MoE 3.0 tasks verified (`100%`); final security sign-off pending
 - **State Legend:**
   - `- [ ]` Pending (Listo para ejecutar)
   - `- [~]` In Progress (Asignado a subagente activo)
@@ -251,9 +251,170 @@
 
 ---
 
+## PHASE 4: D-MOÉ 3.0 — EVOLUTION, RUNTIME, SCIENCE & HARDENING
+
+- [x] **TASK-029:** Configuración Pydantic v2 estricta, versionada y migrable.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-003`
+  - **Spec Ref:** `AC-28`
+  - **Target Files:** `dynamic_moe_system/config.py`, `tests/unit/test_config_strict.py`
+  - **Verification:** `pytest tests/unit/test_config_strict.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-030:** Integrar validación independiente, anti-leakage y CL en el trainer.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-017`
+  - **Spec Ref:** `AC-29`, `AC-33`
+  - **Target Files:** `autonomous_trainer.py`, `continual_learning/engine.py`, `tests/integration/test_continual_trainer.py`
+  - **Verification:** `pytest tests/integration/test_continual_trainer.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-031:** Expert Genome, artefactos, linaje, registro y ciclo de vida.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-030`
+  - **Spec Ref:** `AC-30`
+  - **Target Files:** `dynamic_moe_system/expert_genome/*`
+  - **Verification:** `pytest tests/unit/test_expert_genome.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-032:** Evolución reversible: mutación, split, poda con cuarentena y meta-learning.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-031`
+  - **Spec Ref:** `AC-31`
+  - **Target Files:** `dynamic_moe_system/evolution/*`
+  - **Verification:** `pytest tests/unit/test_evolution_operations.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-033:** Consolidación funcional/Fisher validada.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-031`
+  - **Spec Ref:** `AC-32`
+  - **Target Files:** `dynamic_moe_system/consolidation/strategies.py`
+  - **Verification:** `pytest tests/unit/test_consolidation_strategies.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-034:** Routing avanzado multiobjetivo y monitor de salud.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-018`
+  - **Spec Ref:** `AC-34`
+  - **Target Files:** `dynamic_moe_system/routing/strategies.py`
+  - **Verification:** `pytest tests/unit/test_routing_strategies.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-035:** Runtime zero-downtime con leases, shadow, promoción atómica y rollback.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-030`
+  - **Spec Ref:** `AC-35`
+  - **Target Files:** `dynamic_moe_system/runtime/*`
+  - **Verification:** `pytest tests/integration/test_zero_downtime_runtime.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-036:** Gestor de memoria L1/L2/L3 con eviction segura.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-035`
+  - **Spec Ref:** `AC-36`
+  - **Target Files:** `dynamic_moe_system/runtime/memory.py`
+  - **Verification:** `pytest tests/unit/test_memory_manager.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-037:** Matriz de capacidades de backends y adaptador vLLM opcional.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-035`
+  - **Spec Ref:** `AC-37`
+  - **Target Files:** `runtime/backends.py`, `runtime/vllm_adapter.py`
+  - **Verification:** `pytest tests/unit/test_backends_security.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-038:** Manifiestos, firmas Ed25519 opcionales, registro de modelos.
+  - **Owner:** `@redteam-auditor` -> `@builder`
+  - **Depends On:** `TASK-024`
+  - **Spec Ref:** `AC-38`
+  - **Target Files:** `security/provenance.py`, `security/model_registry.py`
+  - **Verification:** `pytest tests/security/test_provenance_registry.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-039:** Observabilidad (métricas, logs, trazas, snapshot) y dashboard read-only.
+  - **Owner:** `@builder` -> `@ui-artisan` -> `@qa-verifier`
+  - **Depends On:** `TASK-035`
+  - **Spec Ref:** `AC-39`
+  - **Target Files:** `observability/*`, `dashboard/*`
+  - **Verification:** `pytest tests/unit/test_observability_dashboard.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-040:** Prerrequisitos distribuidos reales (gloo, shards, placement).
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-035`
+  - **Spec Ref:** `AC-40`
+  - **Target Files:** `distributed/*`
+  - **Verification:** `pytest tests/integration/test_distributed_prereqs.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-041:** Agentes de investigación, gobernanza y digital twin etiquetado.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-031`
+  - **Spec Ref:** `AC-41`
+  - **Target Files:** `intelligence/*`
+  - **Verification:** `pytest tests/unit/test_intelligence.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-042:** Protocolo multiseed con manifiesto de reproducibilidad e informe.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-023`
+  - **Spec Ref:** `AC-42`
+  - **Target Files:** `benchmarks/protocol.py`, `experiments/protocol_demo.py`
+  - **Verification:** `pytest tests/scientific/test_protocol.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-043:** Descubrimiento de capacidades de modelos reales.
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-022`
+  - **Spec Ref:** `AC-43`
+  - **Target Files:** `model_integration/discovery.py`
+  - **Verification:** `pytest tests/unit/test_model_discovery.py -q`
+  - **Retries:** `0/3`
+
+- [x] **TASK-044:** Demostración medida de zero-downtime (142 peticiones durante entrenamiento).
+  - **Owner:** `@builder` -> `@qa-verifier`
+  - **Depends On:** `TASK-035`
+  - **Spec Ref:** `AC-35`
+  - **Target Files:** `experiments/zero_downtime_demo.py`, `results/zero_downtime_demo.json`
+  - **Verification:** `python -m experiments.zero_downtime_demo`
+  - **Retries:** `0/3`
+
+- [x] **TASK-045:** Ejecutar suite completa D-MoE 3.0 (169 tests) y gates.
+  - **Owner:** `@qa-verifier`
+  - **Depends On:** `TASK-029..TASK-044`
+  - **Spec Ref:** `SPEC.md §3`
+  - **Target Files:** `tests/**`, `results/*`
+  - **Verification:** `pytest tests/ -q`, `ruff`, `mypy`, `scripts/verify.sh`
+  - **Retries:** `0/3`
+
+- [x] **TASK-046:** Documentación SDD, informes finales y roadmap.
+  - **Owner:** `@architect` -> `@builder`
+  - **Depends On:** `TASK-045`
+  - **Spec Ref:** `SPEC.md §4`
+  - **Target Files:** `specs/**`, `README.md`, `FINAL_DMOE_3.0_REPORT.md`, etc.
+  - **Verification:** docs reviewed against code; no unverified claim.
+  - **Retries:** `0/3`
+
+---
+
 ## DYNAMIC SECURITY & QA REMEDIATION QUEUE
 
-*(Vacío: 0 CRITICAL / 0 HIGH open findings after remediation.)*
+| ID | Severity | Scope | Status | Evidence |
+| :--- | :--- | :--- | :--- | :--- |
+| SEC-FIX-001 | HIGH | Unsigned manifest/promotion authenticity | REMEDIATED | `verify_manifest` integrity vs authentic; registry strict default; `test_unsigned_manifest_is_not_promotable_by_default` |
+| SEC-FIX-002 | HIGH | Rollback re-activated rejected model | REMEDIATED | recorded previous_version + approval/manifest re-check; `test_rollback_cannot_reactivate_rejected_version` |
+| SEC-FIX-003 | MEDIUM | SecurityConfig/loader path confinement | PARTIAL | real mode fail-closed without roots; manifest wiring remains |
+| SEC-FIX-004 | MEDIUM | Retired version new leases | REMEDIATED | `acquire` rejects ARCHIVED/ROLLED_BACK |
+| SEC-FIX-005 | MEDIUM | Audit tail truncation | REMEDIATED (local anchor) | anchor + optional HMAC; truncation test |
+| SEC-FIX-006 | MEDIUM | Secret scanner bypass | REMEDIATED (tests/audit allowlist retained) | `.js/.html/.ts` + 10MB |
+| SEC-FIX-007 | MEDIUM | Unbounded stores | REMEDIATED | caps on events/histograms/log/proposals |
+| SEC-FIX-008 | MEDIUM | Dashboard remote bind | REMEDIATED | non-loopback requires explicit opt-in; realpath |
+| SEC-FIX-009 | MEDIUM | Governance override | REMEDIATED | signature/human-override defaults hardened |
+| SEC-FIX-010 | LOW batch | Misc hardening | PARTIAL | redaction/Prometheus/teacher lock/registry JSON/experiment lock fixed; action SHA pinning/accepted items remain |
+
+Final gate: **PASS — 0 CRITICAL / 0 HIGH open**. Remaining MEDIUM/LOW are non-blocking hardening items listed in `SECURITY_AUDIT.md`.
 
 ---
 

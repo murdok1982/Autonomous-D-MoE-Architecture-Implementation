@@ -1,476 +1,422 @@
-# D-MoE 2.0 — Dynamic Modular Mixture of Experts
+# D-MoE 3.0 — Autonomous Dynamic Mixture of Experts
 
-**Status:** `SYNTHETICALLY_VALIDATED` · **Tests:** 98 passing · **Code security gate:** 0 CRITICAL / 0 HIGH open · **Production-ready claim:** **NOT CLAIMED**
+**Status:** `SYNTHETICALLY_VALIDATED` · **Tests:** 169 passing + 2 skipped (CUDA-gated) · **Security:** adversarial audit PASS (0 CRITICAL / 0 HIGH open; code gate) · **Production-ready claim:** **NOT CLAIMED**
 
-D-MoE 2.0 is a research/engineering framework for extending pre-trained Mixture-of-Experts language models with new experts, verified incremental training, adaptive routing, and auditable experiment records.
+D-MoE 3.0 is a research and engineering platform for building, evolving, evaluating and serving dynamic Mixture-of-Experts models. It adds a persistent **Expert Genome**, reversible evolution operations, integrated continual learning, advanced routing, a **zero-downtime inference/evolution split**, a multi-level expert memory manager, provenance/security controls, observability, a read-only dashboard, and real distributed prerequisites.
 
-> **Honesty first.** This repository contains working implementations and reproducible synthetic experiments. It does **not** contain a validated real-LLM improvement. The measured ablation on a tiny random `Qwen2-MoE`/synthetic model shows **no specialization gain**, and the reports say so. See [Results](#14-results) and [`FINAL_DMOE_2.0_REPORT.md`](FINAL_DMOE_2.0_REPORT.md).
-
----
-
-## 0. Correcciones y mejoras de esta versión
-
-Esta versión corrige los defectos críticos del prototipo anterior y añade capacidad verificable. Las afirmaciones antiguas que no estaban respaldadas por evidencia han sido retiradas.
-
-### Correcciones críticas
-- **Modo real vs. sintético:** `real_model_mode` exige un checkpoint preentrenado local, verifica sus pesos con fingerprint exacto y registra procedencia; `synthetic_mode` queda etiquetado como pesos aleatorios. Ya no se presenta un modelo inicializado aleatoriamente como “real”.
-- **Ablación sin métricas inventadas:** eliminado `spec_gain = 0.05`; las seis variantes se miden con seed y dataset versionado. Los resultados negativos se publican.
-- **Certificación retirada:** `FINAL_VALIDATION_REPORT.md` ya no declara `CERTIFIED`; el estado máximo honesto es `SYNTHETICALLY_VALIDATED`.
-- **CI y packaging:** `pyproject.toml` real, `requirements.txt` válido, workflow que instala y ejecuta lint, mypy, tests y pipeline raíz.
-- **Teacher real vs. mock:** interfaces separadas; `ProductionTeacher` con timeout, reintentos, rate limit y validación; nunca cae silenciosamente a respuestas sintéticas.
-- **Evaluación correcta:** tokenización de una sola pasada, máscara exclusiva de tokens objetivo, loss y perplejidad ponderadas por tokens, hooks liberados con `finally`.
-- **Integridad y atomicidad:** hash SHA-256 exacto (nombre, shape, dtype, bytes), cirugía multícapa transaccional y rollback completo, round-trip de routers.
-- **Buffer y registros:** sin mutación de entradas, deduplicación por contenido, bloqueo y escritura atómica; `ExperienceRecord` v3 sin calidad/validación inventadas.
-- **Feedback tri-estado:** `None` = sin feedback, `True` = positivo, `False` = negativo explícito.
-- **Seguridad:** rechazo de path traversal/raíces no permitidas, safetensors preferente, `torch.load(weights_only=True)`, redacción de secretos y tests de regresión.
-
-### Mejoras nuevas
-- Neurogénesis con histéresis, evidencia mínima y límites de capacidad.
-- Motor de aprendizaje continuo con EWC, replay, destilación y métricas de olvido.
-- Routing adaptativo con top-k dinámico, calibración y comparación de políticas.
-- Ciclo de vida de expertos con estados válidos y recuperación desde checkpoint.
-- Consolidación con detección de redundancia, validación y rollback.
-- Planificación de ejecución CPU/CUDA sin asumir GPU.
-- Registro inmutable de experimentos con seeds, datasets, hardware y limitaciones.
-- Datasets versionados con splits disjuntos, deduplicación y control de contaminación.
-- Documentación de seguridad, threat model, specs por funcionalidad y matriz final de estado.
-
-Ver [`CHANGELOG.md`](CHANGELOG.md), [`FINAL_DMOE_2.0_REPORT.md`](FINAL_DMOE_2.0_REPORT.md) y [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md).
-
+> **Honesty first.** The repository contains working implementations and reproducible **synthetic** experiments. It does **not** contain a validated real-LLM improvement. The measured 3-seed study on a tiny synthetic model shows **no specialization gain**; that negative result is published below. No GPU, live vLLM engine, multi-node run or real pre-trained MoE checkpoint was evaluated in this environment.
 
 ---
 
-## 1. What is this project?
+## 1. What changed in 3.0
 
-D-MoE (Dynamic Modular Mixture of Experts) is an architecture-and-tooling layer that aims to:
-
-1. Load a pre-trained MoE checkpoint.
-2. Detect when the model is under-specialised.
-3. Create a new expert only when evidence justifies it.
-4. Initialize the expert via transfer (fresh or clone+noise).
-5. Train only the new expert + router row while protecting base weights.
-6. Integrate the expert into routing with a confidence gate.
-7. Measure retention and specialization with token-weighted metrics.
-8. Avoid catastrophic forgetting with EWC/replay/distillation building blocks.
-9. Detect redundant experts and merge/prune safely.
-10. Retire and recover experts from checkpoints.
-11. Save/restore complete router + expert state.
-12. Adapt execution to CPU/CUDA memory budgets.
-
-The project prioritizes **verifiability and modularity** over benchmark size.
-
----
-
-## 2. Problem it solves
-
-Naively adding an expert to a pre-trained MoE can:
-- destroy base knowledge through weight drift,
-- leave the model structurally inconsistent after a partial failure,
-- produce experts that are never routed to,
-- silently evaluate the wrong tokens,
-- report improvements that were hardcoded or produced by mocks,
-- create an expert for every unusual input.
-
-D-MoE 2.0 addresses these failure modes with explicit modes, exact integrity checks, transactional surgery, token-weighted evaluation, utility-aware pruning and evidence-gated validation states.
+| Area | D-MoE 3.0 implementation | Evidence |
+| :--- | :--- | :--- |
+| Configuration | Pydantic v2 strict, unknown keys rejected, ranges/cross-field checks, schema v1/v2→v3 migration | `tests/unit/test_config_strict.py` |
+| Validation | Independent holdout required for verified status; train/validation leakage detection; no train-as-val fallback | `tests/integration/test_continual_trainer.py` |
+| Continual learning | Online EWC, stratified replay, KD/LwF, diagonal gradient projection, drift/boundary detection, all wired into the trainer | `tests/integration/test_continual_trainer.py` |
+| Expert identity | Expert Genome, safetensors artifacts with SHA-256, lineage DAG, revisions, lifecycle and rollback | `tests/unit/test_expert_genome.py` |
+| Evolution | Bounded reversible mutation, activation-clustering split with gain gate, utility + quarantine pruning, meta-learning bandit | `tests/unit/test_evolution_operations.py` |
+| Consolidation | Activation/functional signatures, Fisher-weighted merge, validation + rollback | `tests/unit/test_consolidation_strategies.py` |
+| Routing | Top-k, hierarchical, load-aware, confidence-aware, domain-aware, multi-objective adaptive; health/fallback | `tests/unit/test_routing_strategies.py` |
+| Runtime | Immutable version handles, request leases, shadow mode, atomic promotion, draining, rollback | `tests/integration/test_zero_downtime_runtime.py` |
+| Memory | L1/L2/L3 byte-budgeted tiers with real safetensors persistence, LRU/LFU/hybrid, leased-expert protection | `tests/unit/test_memory_manager.py` |
+| Security | Artifact manifests, optional Ed25519 signatures, model registry approvals/deployment history, secret scan, SBOM | `tests/security/test_provenance_registry.py` |
+| Observability | Counters/gauges/histograms, Prometheus exposition, structured redacted logs, traces, snapshot, dashboard | `tests/unit/test_observability_dashboard.py` |
+| Distributed | Real 2-process gloo smoke, verified sharded checkpoints, placement planner (execution not claimed) | `tests/integration/test_distributed_prereqs.py` |
+| Research agents | 8 proposal-only agents, governance rejection, experiment specs, digital twin labelled SIMULATED | `tests/unit/test_intelligence.py` |
+| Science | Multi-seed protocol, reproducibility manifest, 95% CI, Markdown report | `tests/scientific/test_protocol.py` |
 
 ---
 
-## 3. Technical vision
-
-- **Adapters over rewrites.** Modular and fused MoE layouts share one topology contract.
-- **Transactions over best effort.** Structural changes are all-or-nothing.
-- **Evidence over claims.** Every result carries dataset/seed/hardware/provenance and a maximum honest validation state.
-- **Real isolation over wishful freezing.** Frozen rows are physically separated where possible; fused tensors use masked gradients, zero weight decay and an exact integrity gate.
-- **Scientific honesty over impressive tables.** Negative results are preserved.
-
----
-
-## 4. Architecture
+## 2. Architecture
 
 ```mermaid
 flowchart TB
     subgraph Control Plane
-        CFG[Config Manager]
-        VAL[Validation States]
-        REG[Experiment Registry]
+        POLICY[PromotionPolicy]
+        REG[Model Registry]
+        CTRL[ZeroDowntimeController]
+        AUDIT[Hash-chained Event Bus]
     end
-    subgraph Model Integration
-        LOAD[Loader: synthetic / real]
-        CAP[Capability Registry]
-        ADP[Adapters: modular / fused / Qwen / Mixtral]
+    subgraph Inference Plane
+        PLANE[InferencePlane]
+        ACTIVE[Active Version]
+        LEASES[Request Leases]
+        SHADOW[Shadow Mode]
     end
-    subgraph Dynamic Experts
-        NEU[Neurogenesis]
-        LIFE[Lifecycle Manager]
-        CONS[Consolidation]
+    subgraph Evolution Plane
+        GENOME[Expert Genome]
+        EVO[Evolution Engine]
+        CL[Continual Learning]
+        TRAIN[Candidate Trainer]
     end
-    subgraph Learning
-        ROUTE[Adaptive Router]
-        TRAIN[Transactional Trainer]
-        CL[Continual Learning: EWC / Replay / Distill]
+    subgraph Memory
+        L1[L1 Device]
+        L2[L2 Host]
+        L3[L3 Disk]
     end
-    subgraph Data & Science
-        DATA[Versioned Datasets]
-        BUF[Transactional Buffer]
-        EVAL[Token-weighted Evaluator]
-        METRICS[Benchmark Engine]
+    subgraph Observability
+        METRICS[Metrics / Traces]
+        DASH[Dashboard API]
     end
-    CFG --> LOAD --> ADP
-    ADP --> NEU --> LIFE --> CONS
-    ADP --> ROUTE --> TRAIN
-    CL --> TRAIN
-    DATA --> BUF --> TRAIN
-    TRAIN --> EVAL --> METRICS --> REG
-    VAL --> METRICS
+    CTRL --> GENOME --> EVO --> TRAIN
+    TRAIN --> CL
+    CTRL --> POLICY --> REG
+    PLANE --> ACTIVE --> LEASES
+    LEASES --> SHADOW
+    CTRL --> PLANE
+    EVO --> L1 --> L2 --> L3
+    PLANE --> METRICS --> DASH
+    REG --> AUDIT
+    EVO --> AUDIT
 ```
 
-### Module map
+### 2.1 Plane separation
 
-| Layer | Module | Responsibility |
+| Plane | Responsibility | Module |
 | :--- | :--- | :--- |
-| Model integration | `dynamic_moe_system/adapters.py` | Topology, atomic surgery, router persistence, exact base fingerprint |
-| Model integration | `model_integration/loader.py` | Explicit synthetic/real mode + provenance |
-| Dynamic experts | `neurogenesis/` | Specialization analysis, hysteresis, factory, registry |
-| Routing | `routing/` | Dynamic top-k, calibration, policy comparison |
-| Learning | `autonomous_trainer.py` | Snapshot → surgery → train → validate → commit/rollback |
-| Learning | `continual_learning/` | EWC, replay, distillation, forgetting metrics |
-| Lifecycle | `lifecycle/` | State machine + reversible checkpoints |
-| Consolidation | `consolidation/`, `moe_consolidator.py` | Redundancy detection, safe merge/prune |
-| Data | `telemetry_and_buffer.py`, `benchmarks/dataset_registry.py` | Evidence-based records, versioned splits, atomic buffer |
-| Science | `benchmarks/evaluator.py`, `experiment_registry.py` | Weighted loss/PPL, immutable experiment records |
-| Safety | `security/`, `persistence/integrity.py` | Safe paths/loaders, exact byte fingerprints |
+| Inference Plane | Serve the active version; acquire/release leases; shadow candidates; never mutate active weights | `runtime/inference.py` |
+| Evolution Plane | Create/split/mutate/prune/consolidate candidates; train isolated copies | `evolution/`, `autonomous_trainer.py` |
+| Control Plane | Promotion policy, approvals, version swap, rollback, audit | `runtime/controller.py`, `core/policies.py`, `security/model_registry.py` |
+| Observability Plane | Metrics, logs, traces, snapshots, dashboard | `observability/`, `dashboard/`, `core/events.py` |
+
+### 2.2 Zero-downtime flow
+
+```text
+ACTIVE MODEL ───────────────► INFERENCE (leases)
+     │
+     └── deep copy ──► CANDIDATE ──► TRAIN (isolated)
+                                      │
+                                      ▼
+                              SHADOW COMPARISON
+                                      │
+                                      ▼
+                              PROMOTION POLICY
+                                │           │
+                              FAIL        PASS
+                                │           │
+                           ARCHIVE      ATOMIC SWAP
+                                            │
+                                      OLD DRAINING
+                                            │
+                                      SAFE ARCHIVE
+```
+
+Real guarantees (torch/Python backend):
+
+- Active model object is not mutated by the runtime; candidates are deep copies.
+- Promotion is one pointer swap under a lock; in-flight requests keep their version via leases.
+- Retired versions archive only after leases reach zero.
+- Rollback restores the previous retained version.
+- Candidate fingerprint is re-verified before promotion; in-place mutation is rejected.
+- Not guaranteed for CUDA graphs or vLLM; see `runtime/backends.py`.
 
 ---
 
-## 5. How it works
+## 3. Installation
 
-### 5.1 Neurogenesis flow
-
-```mermaid
-flowchart LR
-    Q[Task / query] --> S[Novelty score]
-    S --> E{Evidence >= min?}
-    E -- no --> WAIT[Keep observing]
-    E -- yes --> H{Streak >= patience?}
-    H -- no --> WAIT
-    H -- yes --> C{Capacity available?}
-    C -- no --> BLOCK[Block creation]
-    C -- yes --> F[Atomic expert creation]
-    F --> I[Initialize: fresh / clone+noise]
-    I --> R[Register expert]
-    R --> T[Train + validate]
-    T --> A[Activate in router]
-```
-
-### 5.2 Transactional training flow
-
-```mermaid
-flowchart TD
-    B[Buffer >= threshold] --> SNAP[Snapshot structure + tensors + config]
-    SNAP --> ADD[Atomic N -> N+1]
-    ADD --> FR[Freeze base + exact integrity snapshot]
-    FR --> TR[Token-weighted training]
-    TR --> NAN{NaN/Inf/divergence?}
-    NAN -- yes --> RB[Rollback]
-    NAN -- no --> INT{Base bytes unchanged?}
-    INT -- no --> RB
-    INT -- yes --> REG{Validation regression?}
-    REG -- yes --> RB
-    REG -- no --> CK[Save checkpoint + metadata]
-    CK --> CLR[Clear buffer]
-```
-
-### 5.3 Expert lifecycle
-
-```mermaid
-stateDiagram-v2
-    [*] --> CREATED
-    CREATED --> INITIALIZED
-    INITIALIZED --> TRAINING
-    TRAINING --> EVALUATING
-    EVALUATING --> ACTIVE
-    ACTIVE --> FROZEN
-    FROZEN --> ACTIVE
-    ACTIVE --> MERGING
-    MERGING --> ACTIVE
-    ACTIVE --> PRUNING
-    PRUNING --> RETIRED
-    RETIRED --> RECOVERABLE
-    RECOVERABLE --> ACTIVE
-```
-
-### 5.4 Evaluation flow
-
-```mermaid
-flowchart LR
-    DS[Versioned split] --> TOK[Single-pass tokenization]
-    TOK --> MASK[Target-only mask]
-    MASK --> NLL[Sum NLL / target tokens]
-    NLL --> PPL[exp weighted mean NLL]
-    NLL --> CMP[Retention / specialization]
-    CMP --> REC[Immutable ExperimentRecord]
-    REC --> STATUS[Evidence-gated validation status]
-```
-
----
-
-## 6. Installation
-
-Python 3.10–3.12 is supported. CPU-only is fully supported.
+Python 3.10–3.12. CPU-only is fully supported.
 
 ```bash
 git clone https://github.com/murdok1982/Autonomous-D-MoE-Architecture-Implementation.git
 cd Autonomous-D-MoE-Architecture-Implementation
 
-# Recommended: CPU wheel for CI/servers
 pip install torch --index-url https://download.pytorch.org/whl/cpu
-
-# Package + dev tools
 pip install -e ".[dev]"
+
+# Optional Ed25519 signatures
+pip install -e ".[security]"
 ```
 
-Optional extras:
-
-```bash
-pip install -e ".[teacher]"     # ProductionTeacher (OpenAI SDK)
-pip install -e ".[gpu]"         # accelerate for multi-device
-pip install -e ".[experiments]" # pyarrow / future Parquet backend
-```
+Optional extras: `.[teacher]` (OpenAI SDK), `.[gpu]` (accelerate), `.[experiments]` (pyarrow), `.[security]` (cryptography).
 
 ---
 
-## 7. Dependencies
+## 4. Quick start
 
-| Package | Constraint | Why |
-| :--- | :--- | :--- |
-| `torch` | `>=2.2` | Tensor surgery, autograd, CPU/CUDA |
-| `transformers` | `>=4.44,<6` | Real MoE adapters and checkpoint I/O |
-| `pydantic` | `>=2.6,<3` | Strict records and teacher schemas |
-| `psutil` | `>=5.9` | RAM/VRAM profile |
-| `safetensors` | `>=0.4` | Code-free weight persistence |
-| `numpy` | `>=1.24` | Exact byte views for hashing |
-
-No MLflow, PEFT, TRL or Docker dependency is introduced without an implemented use case. See [`specs/00-audit/DEPENDENCY_AUDIT.md`](specs/00-audit/DEPENDENCY_AUDIT.md).
-
----
-
-## 8. Configuration
-
-Configuration is typed (`dynamic_moe_system/config.py`) and can be loaded from JSON:
-
-```python
-from dynamic_moe_system.config import MoESystemConfig
-
-config = MoESystemConfig.load_json("configs/routing/adaptive.json")
-print(config.neurogenesis.create_threshold)  # 0.7
-```
-
-Examples:
-- [`configs/models/synthetic_qwen_small.json`](configs/models/synthetic_qwen_small.json)
-- [`configs/training/cpu_small.json`](configs/training/cpu_small.json)
-- [`configs/routing/adaptive.json`](configs/routing/adaptive.json)
-- [`configs/hardware/cpu_default.json`](configs/hardware/cpu_default.json)
-
-Key mode distinction:
-
-```python
-from dynamic_moe_system.model_integration import ModelMode, load_model
-
-# Synthetic: random weights, clearly labelled.
-loaded = load_model(ModelMode.SYNTHETIC)
-
-# Real: requires a local pretrained checkpoint.
-# loaded = load_model(ModelMode.REAL, model_id_or_path="./checkpoints/qwen-moe")
-```
-
----
-
-## 9. Quick example
+### 4.1 Closed-loop synthetic pipeline
 
 ```bash
 python examples/synthetic_pipeline.py
 ```
 
+### 4.2 Zero-downtime demonstration (measured)
+
+```bash
+python -m experiments.zero_downtime_demo
+```
+
+Measured output in this environment: baseline loss `4.990909`, candidate after `1.790374`, **over 100 requests served during training**, active fingerprint unchanged, promotion PASS, rollback OK. Model and data are synthetic.
+
+### 4.3 Multi-seed scientific protocol
+
+```bash
+python -m experiments.protocol_demo --seeds 3
+# writes results/protocol_demo.json and results/BENCHMARK_REPORT.md
+```
+
+### 4.4 Dashboard
+
+```bash
+# Generate a snapshot from your control plane (see API_REFERENCE.md) then:
+dmoe dashboard --snapshot ./logs/system_snapshot.json --port 8765
+# open http://127.0.0.1:8765
+```
+
+The dashboard is read-only, binds to localhost by default and sends a restrictive CSP.
+
+### 4.5 Distributed smoke (real processes)
+
+```bash
+python -m dynamic_moe_system.distributed.smoke --world-size 2 --output /tmp/dist.json
+```
+
+### 4.6 Configuration
+
 ```python
 from dynamic_moe_system.config import MoESystemConfig
-from dynamic_moe_system.orchestrator import SelfEvolvingMoESystem
-from dynamic_moe_system.teacher_distiller import FrontierTeacherClient
 
-system = SelfEvolvingMoESystem(
-    model=loaded.model,
-    tokenizer=loaded.tokenizer,
-    config=MoESystemConfig(),
-    teacher_client=FrontierTeacherClient(mock_mode=True),
-    mode="synthetic",
-)
-
-result = system.process_query(
-    prompt="How do I optimise a CUDA reduction kernel?",
-    user_feedback=None,  # None = no feedback; False = explicit negative
-)
-print(result["source"], result["teacher_provenance"], result["training_triggered"])
+config = MoESystemConfig.load_json("configs/routing/adaptive.json")
+print(config.runtime.backend, config.continual.enable_ewc)
 ```
 
----
-
-## 10. Model integration
-
-| Architecture | Adapter | Status | Evidence |
-| :--- | :--- | :--- | :--- |
-| Synthetic modular (`ModuleList`) | `ModularMoEAdapter` | Implemented + tested | `test_pipeline.py`, `tests/unit/test_tensor_surgery.py` |
-| Qwen2-MoE (fused 3D) | `Qwen2MoeAdapter` | Implemented + tiny-config tested | `tests/integration/test_router_roundtrip.py`, `tests/test_real_moe_adapter.py` |
-| Mixtral (fused 3D) | `MixtralAdapter` | Implemented; tiny-config test | `tests/integration/test_adapter_capabilities.py` |
-| Arbitrary HF MoE | capability registry | Requires explicit evidence before claim | `model_integration/capabilities.py` |
-
-Compatibility limitations:
-- Only local checkpoints by default (`local_files_only=True`).
-- `trust_remote_code=False`.
-- No production-scale checkpoint was loaded in this environment.
-- Fused routers keep their native class; modular routers use `DynamicRouterGate`.
+Unknown keys raise a readable `ConfigError`; legacy documents are migrated to schema 3.
 
 ---
 
-## 11. Training experts
+## 5. Measured results (synthetic, 3 seeds)
 
-- Surgery is atomic across all MoE layers.
-- Base knowledge is frozen where possible; fused tensors use masked gradients + zero weight decay.
-- The base fingerprint is exact (name/shape/dtype/bytes) and checked before commit.
-- Training is token-weighted and transactional.
-- Rollback occurs on NaN/Inf, divergence, integrity mismatch, or validation regression.
-- Checkpoints include adapter metadata for router restoration.
+Protocol: `MockMoEModel` (2 layers, random init), synthetic versioned data, CPU, 8 test rows, seeds 42/43/44. Source: `results/protocol_demo.json`, `results/BENCHMARK_REPORT.md`.
 
-```bash
-python -m experiments.experiment_real_moe --mode synthetic --limit 6
-# real mode:
-# python -m experiments.experiment_real_moe --mode real_model --checkpoint ./checkpoints/qwen
-```
-
----
-
-## 12. Continual learning
-
-| Component | Status | Notes |
-| :--- | :--- | :--- |
-| EWC | Implemented + unit-tested | Diagonal Fisher, anchor snapshot, penalty. |
-| Experience replay | Implemented + unit-tested | Capacity/bytes, dedup, domain-balanced sampling. |
-| Distillation | Implemented + unit-tested | Temperature KL, label masking. |
-| Forgetting metrics | Implemented + unit-tested | Forgetting, BWT, FWT (loss convention). |
-| Automatic trainer integration | **Experimental / not default** | Components exist; trainer wiring is tracked as `TD-02`. |
-
-Do not claim “catastrophic forgetting is solved”. The framework provides measurable mechanisms; a real-model comparative study is required.
-
----
-
-## 13. Benchmarks
-
-```bash
-python -m benchmarks.run --model mock_moe --limit 4 --output results/test_run.json
-python -m experiments.ablation_study --seeds 1 --limit 4 --output results/ablation_study.json
-```
-
-Metrics:
-- Quality: token-weighted validation loss, perplexity, target tokens, skipped samples.
-- MoE: router entropy, routing confidence, expert utilization, load imbalance.
-- Continual: forgetting, BWT, FWT.
-- Performance: tokens/sec, latency, RAM, VRAM.
-- Statistics: n, mean, std, 95% CI.
-
-Every run is written to `results/experiments.jsonl` as an immutable `ExperimentRecord`.
-
----
-
-## 14. Results
-
-All results below are **measured** on a synthetic `MockMoEModel` or randomly initialised tiny `Qwen2-MoE` on CPU. Validation status: **`SYNTHETICALLY_VALIDATED`**.
-
-### 14.1 Measured ablation (seed 42, limit 4)
-
-| Variant | Specialized loss | Gain | Retention | Experts |
+| Variant | Specialized loss | Retention | Specialization gain | Experts |
 | :--- | ---: | ---: | ---: | ---: |
-| 1 Baseline static | 4.9476 | 0.000000 | 100.00% | 2 |
-| 2 Teacher only | 4.9476 | 0.000000 | 100.00% | 2 |
-| 3 Dynamic expert | 4.9493 | -0.001754 | 99.91% | 3 |
-| 4 Router adaptation | 4.9528 | -0.005207 | 99.79% | 6 |
-| 5 Consolidation | 4.9528 | -0.005207 | 99.79% | 6 |
-| 6 Full D-MoE | 4.9528 | -0.005207 | 99.79% | 6 |
+| 1 Baseline static | 5.003791 ± 0.082341 | 100.000% | 0.000000 ± 0.000000 | 2 |
+| 3 Dynamic expert | 5.004219 ± 0.082951 | 99.983% | -0.000428 ± 0.002734 | 3 |
+| 6 Full D-MoE | 5.004873 ± 0.083341 | 99.957% | -0.001081 ± 0.006129 | 6 |
 
-**Interpretation:** On this tiny synthetic model, adding experts did **not** improve the specialized loss. The teacher-only variant correctly reports zero local-model gain (it does not modify the model). These negative results replace the previous hardcoded `+0.05` claim.
+**Interpretation:** adding experts did not improve specialized loss on this tiny random model; differences are within noise. This is a wiring/measurement validation, **not** evidence of real-LLM improvement. Negative results are preserved deliberately.
 
-### 14.2 Qwen2-MoE synthetic adaptation (limit 6)
-
-| Metric | Before | After |
-| :--- | ---: | ---: |
-| General loss | 5.508502 | 5.509405 |
-| Specialized loss | 5.557051 | 5.557276 |
-| Retention | — | 99.98% |
-| Specialization gain | — | -0.000225 |
-
-**Interpretation:** Random-weight Qwen2-MoE has no language ability; this validates wiring and measurement, not model quality.
+The fast ablation (1 seed) in `results/ablation_study.json` is also available; its numbers are superseded by the 3-seed protocol for comparative claims.
 
 ---
 
-## 15. Limitations
+## 6. Expert Genome & evolution
 
-1. **No real pre-trained checkpoint was evaluated.** Real mode is implemented and tested with saved fixtures, but no public production checkpoint was available offline.
-2. **Synthetic datasets dominate.** 500+ templated samples per domain validate splits and pipelines; they do not prove generalisation.
-3. **Single seed in default runs.** Multi-seed CI exists but was not executed for the recorded results.
-4. **No GPU.** CUDA planning is implemented but untested on hardware.
-5. **EWC/replay are not automatically applied by the default trainer.**
-6. **No human evaluation.**
-7. **Fused adapters use shared tensors + masked gradients**, not physically separate expert parameters.
-8. **Task-vector merging is not implemented**; consolidation uses interpolation.
-9. **No production-readiness claim.** Maximum honest status for the recorded evidence is `SYNTHETICALLY_VALIDATED`.
+- **Identity:** `expert_id`, parents, generation, architecture, specialization, artifact references, provenance.
+- **Artifacts:** safetensors + SHA-256 + size + tensor count. Metadata never embeds tensors.
+- **Lifecycle:** `CREATED → TRAINING → CANDIDATE → SHADOW_VALIDATION → APPROVED → ACTIVE → DEGRADED/ARCHIVED/ROLLED_BACK`.
+- **Promotion rule:** APPROVED/ACTIVE requires a passing evaluation and verified artifacts.
+- **Lineage:** append-only DAG with cycle detection; ancestors/descendants.
+- **Revisions:** registry retains snapshots; rollback restores metadata (artifacts are immutable).
+
+```python
+from dynamic_moe_system.expert_genome import (
+    ExpertGenomeManager, GenomeRegistry, ExpertArtifactStore,
+)
+from dynamic_moe_system.adapters import get_moe_adapter
+
+manager = ExpertGenomeManager(
+    GenomeRegistry("./checkpoints/genome_registry.json"),
+    ExpertArtifactStore("./checkpoints/experts"),
+)
+genome = manager.register_creation(get_moe_adapter(model), expert_index=2, domain="code")
+manager.record_evaluation(genome.expert_id, "holdout-v1", "1.0", {"loss": 2.1}, passed=True)
+manager.transition(genome.expert_id, "CANDIDATE", "trained")
+manager.transition(genome.expert_id, "APPROVED", "evaluated")
+manager.transition(genome.expert_id, "ACTIVE", "serving")
+```
+
+Evolution operations:
+
+| Operation | Gate | Reversibility |
+| :--- | :--- | :--- |
+| Create | evidence + capacity | archive + lineage |
+| Split | activation clustering separation + measured gain + retention | full structural rollback |
+| Mutate | bounded relative delta | exact tensor snapshot |
+| Prune | utility + N quarantine cycles + archive | functional restore (index may change) |
+| Consolidate | functional/Fisher similarity + quality tolerance | structural rollback |
+
+Pruning never deletes based on low frequency alone: rare-domain experts get a protection bonus, and foundational experts (0,1) are protected.
+
+---
+
+## 7. Continual learning
+
+| Technique | Implementation | Switch |
+| :--- | :--- | :--- |
+| Online EWC | Diagonal Fisher, anchor, decayed merge across tasks | `continual.enable_ewc` |
+| Experience replay | Bounded, deduplicated, domain-balanced, memory budget | `continual.enable_replay` |
+| Knowledge distillation | Temperature KL, label masking | `continual.enable_distillation` |
+| Learning without Forgetting | Frozen pre-update teacher snapshot | `continual.enable_lwf` |
+| Gradient projection | **Diagonal importance attenuation** (not full GPM; documented approximation) | `continual.enable_gradient_projection` |
+| Task boundary / drift | EWMA loss shift and activation cosine drift | thresholds |
+| Forgetting metrics | Forgetting, BWT, FWT on task loaders | trainer `task_loaders` |
+
+The trainer **never** reuses training samples as validation. With no independent holdout it commits with `validation_status="UNVERIFIED_NO_HOLDOUT"`; with `training.require_validation_dataset=True` it blocks before surgery. Identical train/validation content is blocked as leakage.
+
+---
+
+## 8. Routing
+
+Strategies are interchangeable and deterministic given logits/state:
+
+- `top_k`, `hierarchical`, `load_aware`, `confidence_aware`, `domain_aware`, `adaptive`.
+- Multi-objective score: expected quality minus latency, cost, uncertainty and imbalance weights.
+- `RoutingHealthMonitor` detects saturation, under-utilization and collapse; fallback is explicit and recorded.
+- Weights are calibration parameters, **not** universal optima. The repository does not provide a tuned production calibration.
+
+---
+
+## 9. Memory hierarchy
+
+| Tier | Storage | Policy |
+| :--- | :--- | :--- |
+| L1 | in-process device/host tensor budget | LRU/LFU/hybrid eviction |
+| L2 | host cache (byte-budgeted) | demotion before disk |
+| L3 | safetensors on disk | reload with exact content |
+| L4 | persistent artifacts/checkpoints | external storage (documented, not managed) |
+
+Leased experts cannot be evicted; oversized experts are rejected with `MemoryPressureError`. On a CPU-only host L1 is a byte-budgeted CPU tier; no VRAM claim is made.
+
+---
+
+## 10. Security & provenance
+
+- Path traversal rejection and safe checkpoint suffixes.
+- `torch.load(..., weights_only=True)`; safetensors preferred.
+- Exact SHA-256 over names/shapes/dtypes/bytes for parameter fingerprints.
+- Artifact manifest: per-file hash, size, canonical manifest hash.
+- Optional Ed25519 signatures; unsigned manifests are labelled `unsigned`, never “authentic”.
+- Model registry: approval requires manifest verification + tests + clean security counts; promotion requires approval; deployment history and rollback.
+- Secret scan and CycloneDX-style SBOM generator.
+- `dmoe sbom --output artifacts/sbom.json` fails on detected secrets.
+- Dashboard: CSP, `X-Frame-Options: DENY`, `nosniff`, GET-only, `textContent` rendering, localhost default.
+
+See [`SECURITY_AUDIT.md`](SECURITY_AUDIT.md) and [`specs/security/THREAT_MODEL.md`](specs/security/THREAT_MODEL.md).
+
+---
+
+## 11. Distributed prerequisites (honest scope)
+
+Implemented and tested:
+
+- Real 2-process `gloo` all-reduce + all-gather smoke.
+- Sharded safetensors checkpoint save/load with per-tensor digest verification.
+- Expert placement planner with balance score and explicit `PLANNED_NOT_EXECUTED` scope.
+
+**Not implemented / not claimed:** multi-GPU training, multi-node training, expert-parallel inference, expert migration, live vLLM execution. `runtime/vllm_adapter.py` is capability-gated and never fabricates an engine.
+
+---
+
+## 12. Research agents & digital twin
+
+Eight agents (architecture, evolution, training, continual, routing, validation, security, resources) analyze metrics and emit **proposals with experiment specs**. A governance agent rejects production mutations and flags human-only actions (credential rotation, signing keys). Agents cannot promote models, delete data or alter evaluation criteria.
+
+The digital twin simulates topology/memory/routing changes and labels every output `SIMULATED`/`ESTIMATED`; it reports no quality estimate. Failure scenarios are labelled as design scenarios, not fault-injection results.
+
+---
+
+## 13. Repository map
+
+| Layer | Path |
+| :--- | :--- |
+| Config | `dynamic_moe_system/config.py` |
+| Core policies/events | `dynamic_moe_system/core/` |
+| Genomes | `dynamic_moe_system/expert_genome/` |
+| Evolution | `dynamic_moe_system/evolution/` |
+| Continual learning | `dynamic_moe_system/continual_learning/` |
+| Routing | `dynamic_moe_system/routing/` |
+| Consolidation | `dynamic_moe_system/consolidation/` |
+| Runtime | `dynamic_moe_system/runtime/` |
+| Memory | `dynamic_moe_system/runtime/memory.py` |
+| Security | `dynamic_moe_system/security/` |
+| Observability | `dynamic_moe_system/observability/` |
+| Dashboard | `dynamic_moe_system/dashboard/` |
+| Distributed | `dynamic_moe_system/distributed/` |
+| Agents/twin | `dynamic_moe_system/intelligence/` |
+| Benchmarks | `benchmarks/` |
+| Experiments | `experiments/` |
+| Specs | `specs/` |
+
+---
+
+## 14. Verification
+
+```bash
+bash scripts/verify.sh
+```
+
+Equivalent gates:
+
+```bash
+ruff check dynamic_moe_system benchmarks experiments tests
+mypy dynamic_moe_system/model_integration dynamic_moe_system/security \
+     dynamic_moe_system/persistence dynamic_moe_system/teachers \
+     dynamic_moe_system/continual_learning dynamic_moe_system/expert_genome \
+     dynamic_moe_system/evolution dynamic_moe_system/runtime \
+     dynamic_moe_system/observability dynamic_moe_system/validation.py \
+     dynamic_moe_system/tokenization.py benchmarks --ignore-missing-imports
+pytest tests/ -q
+python test_pipeline.py
+python -m experiments.protocol_demo --seeds 3
+python -m dynamic_moe_system.distributed.smoke --world-size 2
+```
+
+Current environment result: **169 passed**, 2 skipped (CUDA-gated), ruff clean, mypy clean on 54 typed modules, CPU-only.
+
+---
+
+## 15. Limitations (explicit)
+
+1. **No real pre-trained MoE checkpoint was evaluated.** No public checkpoint was available offline and no large download was authorized.
+2. **No GPU was available.** CUDA planning exists; the GPU workflow is prepared but has not run here.
+3. **No live vLLM engine.** The adapter reports unavailable and never simulates inference.
+4. **No multi-node or expert-parallel execution.** Only gloo smoke, sharded checkpoints and placement planning are verified.
+5. **Synthetic evidence dominates.** It validates wiring, failure handling and measurement, not language quality.
+6. **Three seeds only** in the protocol demo; intervals are normal approximations.
+7. **Gradient projection is diagonal attenuation**, not full orthogonal GPM.
+8. **Functional restore after pruning changes the expert index** (routers are row-indexed); lineage records it.
+9. **Fused adapters use packed tensors + masked gradients**, not physically separate expert parameters.
+10. **No human evaluation.**
+11. **No production claim.** Maximum honest status for recorded evidence is `SYNTHETICALLY_VALIDATED`.
 
 ---
 
 ## 16. Roadmap
 
-### Implemented
-- Synthetic/real mode separation with provenance.
-- Teacher interfaces with explicit failures.
-- Atomic multi-layer surgery + rollback.
-- Exact base integrity fingerprints.
-- Token-weighted evaluation and hook hygiene.
-- Versioned datasets with contamination checks.
-- Neurogenesis hysteresis/capacity.
-- EWC, replay, distillation, forgetting metrics.
-- Adaptive routing and policy comparison.
-- Lifecycle state machine + recovery.
-- Validated consolidation rollback.
-- Hardware-aware planning.
-- Immutable experiment registry.
-- Security hardening and tests.
+### Implemented and tested
+- Strict config, migrations, independent validation/leakage controls.
+- Expert Genome, artifacts, lineage, lifecycle, revisions.
+- Reversible evolution + quarantine pruning + meta-learning.
+- Functional/Fisher consolidation with rollback.
+- Integrated continual learning and advanced routing.
+- Zero-downtime runtime with shadow/promotion/rollback and memory hierarchy.
+- Provenance, optional signatures, model registry, scanner/SBOM.
+- Observability, dashboard, distributed prerequisites, agents, digital twin.
+- Multi-seed protocol with CI and negative results.
 
-### Experimental
-- Automatic continual-learning integration into the trainer.
-- Fused-tensor per-expert parameter splitting.
-- `torch.compile` compatibility.
-- Parquet experiment backend.
-- Multi-seed benchmark workflows.
-
-### Planned
-- Real public MoE checkpoint evaluation on GPU.
+### Blocked / future work
+- Real pre-trained MoE evaluation on GPU (checkpoint + hardware required).
+- Live vLLM Expert Parallelism and weight loading.
+- Multi-node execution, expert migration, fault recovery at cluster scale.
+- `torch.compile` / CUDA Graphs compatibility evidence.
+- Full orthogonal gradient projection and task-vector consolidation.
 - Human/LLM-as-judge evaluation (separately labelled).
-- Task-vector consolidation with base-reference deltas.
-- Distributed multi-GPU execution.
-- Published reproducibility report with CI artifacts.
 
 ---
 
 ## 17. Contributing
 
 See [`CONTRIBUTING.md`](CONTRIBUTING.md). Non-negotiables:
-- No fabricated metrics.
-- No mock presented as real.
+
+- No fabricated metrics; negative results stay.
+- No mock/simulation presented as real.
 - Every bug fix includes a regression test.
 - Claims must match validation status.
 - Run `scripts/verify.sh` before proposing changes.
 
----
-
-## 18. License
-
-MIT. See [`LICENSE`](LICENSE).
+License: MIT. See [`LICENSE`](LICENSE).
 
 ---
 
@@ -481,20 +427,26 @@ MIT. See [`LICENSE`](LICENSE).
 pip install torch --index-url https://download.pytorch.org/whl/cpu
 pip install -e ".[dev]"
 
-# 2. Verificar
+# 2. Verificar todo
 bash scripts/verify.sh
 
-# 3. Experimento sintético (etiquetado como sintético)
-python -m experiments.experiment_real_moe --mode synthetic --limit 6
+# 3. Demostración zero-downtime (sintética, medida)
+python -m experiments.zero_downtime_demo
 
-# 4. Modelo real (requiere checkpoint local y tokenizer compatible)
-python -m experiments.experiment_real_moe \
-  --mode real_model \
-  --checkpoint ./checkpoints/mi-modelo-moe
+# 4. Protocolo multiseed (3 semillas, sintético)
+python -m experiments.protocol_demo --seeds 3
+
+# 5. Dashboard de solo lectura
+dmoe dashboard --snapshot ./logs/system_snapshot.json
+
+# 6. Smoke distribuido real (2 procesos gloo)
+python -m dynamic_moe_system.distributed.smoke --world-size 2
 ```
 
 Advertencias:
+
 - `user_feedback=None` significa **sin feedback**; `False` significa rechazo explícito.
 - Un modelo inicializado aleatoriamente **nunca** se etiqueta como real.
 - Los resultados sintéticos no demuestran mejora en modelos de producción.
 - El estado máximo de los resultados incluidos es `SYNTHETICALLY_VALIDATED`.
+- Sin checkpoint preentrenado, sin GPU y sin vLLM real, no se declara validación de modelo real.

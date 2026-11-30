@@ -367,7 +367,7 @@ class BufferDataset(Dataset[dict[str, torch.Tensor]]):
         self.examples: list[tuple[list[int], list[int]]] = []
         for item in experiences:
             prompt = item.get("prompt", "")
-            answer = item.get("answer") or item.get("completion") or ""
+            answer = item.get("answer") or item.get("completion") or item.get("target") or ""
             tokenized = tokenize_prompt_target(tokenizer, prompt, answer, max_length=max_length)
             if tokenized.skipped:
                 continue

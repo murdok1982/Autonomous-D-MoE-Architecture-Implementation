@@ -1,6 +1,6 @@
-# CONSTITUCIÓN DEL PROYECTO D-MoE 2.0
+# CONSTITUCIÓN DEL PROYECTO D-MoE 3.0
 
-> Estos principios son innegociables. Cualquier cambio que los viole debe rechazarse en revisión, aunque haga pasar un test.
+> Principios heredados de D-MoE 2.0 y vigentes para 3.0. Son innegociables. Cualquier cambio que los viole debe rechazarse en revisión, aunque haga pasar un test.
 
 ## 1. Arquitectura modular
 Cada subsistema (adapters, routing, neurogénesis, continual learning, lifecycle, consolidación, benchmark, ejecución, seguridad) debe poder evolucionar sin reescribir los demás. Las dependencias apuntan hacia interfaces estables.

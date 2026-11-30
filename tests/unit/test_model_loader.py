@@ -43,6 +43,7 @@ def test_real_mode_loads_checkpoint_and_records_provenance(tmp_path):
         ModelMode.REAL,
         model_id_or_path=str(checkpoint),
         tokenizer=tokenizer,
+        allowed_roots=[str(tmp_path)],
     )
 
     assert loaded.provenance.mode == ModelMode.REAL.value
@@ -63,7 +64,11 @@ def test_real_mode_requires_checkpoint():
     with pytest.raises(ModelProvenanceError):
         load_model(ModelMode.REAL)
     with pytest.raises(FileNotFoundError):
-        load_model(ModelMode.REAL, model_id_or_path="/tmp/definitely-not-a-dmoe-checkpoint")
+        load_model(
+            ModelMode.REAL,
+            model_id_or_path="/tmp/definitely-not-a-dmoe-checkpoint",
+            allowed_roots=["/tmp"],
+        )
 
 
 def test_real_mode_rejects_fingerprint_mismatch(tmp_path):
@@ -76,6 +81,7 @@ def test_real_mode_rejects_fingerprint_mismatch(tmp_path):
             model_id_or_path=str(checkpoint),
             tokenizer=MockTokenizer(vocab_size=128),
             expected_fingerprint="0" * 64,
+            allowed_roots=[str(tmp_path)],
         )
 
 

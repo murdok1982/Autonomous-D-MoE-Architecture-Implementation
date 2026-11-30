@@ -1,64 +1,70 @@
 # IMPLEMENTATION LOG
 
-## 2026-11-30 — D-MoE 2.0 audit and remediation
+## 2026-11-30 — D-MoE 3.0 evolution
 
-### Phase 0 — Audit
-- Inspected all Python modules, tests, CI, results and reports.
-- Installed reproducible Python 3.12 CPU environment.
-- Baseline: test collection failed due to missing `Any` import under eager annotations.
-- After minimal fix: 17 tests passed, root pipeline passed.
-- Documented 4 CRITICAL, 10 HIGH, 10 MEDIUM, 3 LOW/INFO findings.
+### Phase 0 — Forensic audit
+- Re-ran the full D-MoE 2.0 suite in a Python 3.12 CPU environment: 98 passed.
+- Verified packaging, CI and typed core gates.
+- Identified the known defects: validation fallback, global inference lock, detached continual learning, silent config dropping, no genome/lineage, no zero-downtime runtime, no provenance registry, no distributed evidence.
 
-### Phase 1 — Packaging & CI
-- Added `pyproject.toml` with core/dev/teacher/experiments/gpu extras.
-- Added `requirements.txt` wrapper (`-e .`).
-- Replaced CI to install package, ruff, mypy (typed core), pytest and root pipeline.
-- Added ruff/mypy/pytest/coverage configuration.
+### Phase A — Scientific foundation
+- Replaced dataclass config with strict Pydantic v2 models, ranges, cross-field checks and schema migrations.
+- Removed train-as-validation behavior; added explicit holdout, leakage detection and verification statuses.
+- Integrated online EWC, replay, KD/LwF and diagonal gradient projection into `AutonomousTrainer`; added retention/forgetting task loaders.
+- Added multi-seed protocol with reproducibility manifest, CI and Markdown report.
 
-### Phase 2 — P0 corrections
-- `model_integration/loader.py`: synthetic/real modes, checkpoint verification, exact fingerprint, provenance.
-- `teachers/*`: interface, mock, production (timeout/retry/rate limit/provenance), no silent fallback.
-- `validation.py`: evidence-gated states.
-- `experiments/ablation_study.py`: measured metrics, no hardcoded gain.
-- `experiments/experiment_real_moe.py`: mode-aware, checkpoint-required real mode, validation report.
-- `benchmarks/dataset_registry.py` + `datasets.py`: splits, dedup, contamination, versioning, 500+ synthetic samples/domain.
-- `telemetry_and_buffer.py`: tri-state feedback, record v3, atomic buffer, single-pass dataset masking.
-- `benchmarks/evaluator.py`: token-weighted NLL/PPL, skip diagnostics, hook context.
-- `adapters.py`: atomic multi-layer surgery, router state-dict load, exact base integrity, sidecar metadata.
-- `persistence/integrity.py`: exact byte-level fingerprints.
-- `security/paths.py`: traversal/root checks, safe loaders, secret redaction.
+### Phase B — Genome and evolution
+- Added `expert_genome` with safetensors artifacts, SHA-256, registry revisions, lineage and enforced lifecycle.
+- Added reversible mutation, activation-clustering splitting with gain/retention gates, utility/quarantine pruning and functional restore.
+- Added UCB/epsilon-greedy meta-learning with quality-first reward.
+- Added activation/functional/Fisher consolidation with rollback.
 
-### Phase 3 — New capabilities
-- `neurogenesis/`: analyzer/hysteresis/factory/registry/initializer.
-- `continual_learning/`: EWC, replay, distillation, forgetting, facade.
-- `routing/`: adaptive top-k, calibration, policy comparison.
-- `lifecycle/`: state machine, safetensors expert checkpoints, reversible retirement.
-- `consolidation/`: redundancy detection, validated merge + rollback.
-- `execution/`: CPU/CUDA resource planning.
-- `model_integration/capabilities.py`: architecture capability registry.
-- `benchmarks/experiment_registry.py` + `metrics.py`: immutable records and statistics.
+### Phase C — Learning and routing
+- Added advanced routing strategies and multi-objective scoring.
+- Added routing health monitor and explicit fallback.
+- Added task-boundary and drift detection.
 
-### Phase 4 — Verification
-- 98 tests passing.
-- Root pipeline passing (6 scenarios).
-- Synthetic Qwen experiment executed; recorded negative specialization gain honestly.
-- Measured ablation executed; teacher-only gain exactly 0.
-- Benchmark CLI executed; negative gain recorded.
-- Ruff passes; mypy passes on 25 typed-core modules.
-- pip-audit clean after setuptools upgrade.
+### Phase D — Runtime
+- Added immutable version handles, request leases, shadow mode, atomic promotion, draining and rollback.
+- Added zero-downtime controller for isolated candidate training.
+- Added L1/L2/L3 memory manager with leased-expert protection.
+- Added truthful backend capability matrix and optional vLLM adapter.
 
-### Problems encountered and fixes
-1. `Any` missing in `test_pipeline.py` — added typing imports.
-2. MockTokenizer lacked kwargs — tokenizer fallback handling + 2D tensor normalization.
-3. Tokenizer fixture produced identical per-token NLL — fixture redesigned.
-4. Qwen fused router is not `DynamicRouterGate` — round-trip test asserts native class + exact weights.
-5. Replay returned zero samples for one new item — minimum one replay when history exists.
-6. Ruff removed a re-exported `DynamicRouterGate` — explicit import + `__all__`.
-7. Pruning test expectation changed — utility+frequency rule and new protection tests.
-8. `pip-audit` initially flagged setuptools build-tool advisories — upgraded to 84.2.1.
+### Phase E — Distributed prerequisites
+- Added real 2-process gloo smoke; verified all-reduce 3.0.
+- Added verified sharded safetensors checkpoints.
+- Added placement planner labelled `PLANNED_NOT_EXECUTED`.
+
+### Phase F — Research automation
+- Added 8 proposal-only agents, governance rejection and human-only flags.
+- Added digital twin labels and deterministic replay.
+
+### Phase G — Hardening
+- Added manifest hashes/signatures, model registry approvals/deployment history, secret scan and SBOM.
+- Added metrics, Prometheus exposition, structured logs, tracing, snapshot and read-only dashboard.
+- Added CI gates: lint, mypy, tests, demos, distributed smoke, SBOM/secret scan.
+
+### Verification
+- 169 tests pass, 2 skipped (CUDA-gated); ruff clean; mypy clean on 54 modules.
+- Root pipeline passes.
+- Zero-downtime demo: over 100 requests served during training; promotion/rollback OK.
+- Multi-seed synthetic protocol: no specialization gain; negative result retained.
+- Distributed smoke: 2 real processes, all-reduce verified.
+
+### Problems encountered/fixed
+1. Pydantic migration initially forced `require_validation_dataset=True` against legacy default; corrected to preserve compatibility while documenting strict mode.
+2. Mutation relative-delta calculation compared a tensor with a shared-storage view; cloned before measurement.
+3. Noise scaling produced full-norm perturbations; corrected to `strength * norm`.
+4. Meta-learner repeatedly selected the first unexplored strategy; added an explored set.
+5. Load-aware routing could not escape a saturated expert; saturation now masks to alternatives or least-loaded.
+6. Manifest hash included `signature_algorithm` after hashing; algorithm/signer are now set before hash and signature remains excluded.
+7. Consolidation router mask hook factory signature was inverted; fixed and covered by tests.
+8. Shard corruption surfaced a raw safetensors error; normalized to `ShardError`.
 
 ### Decisions
-- Native fused routers are preserved; modular routers use `DynamicRouterGate`.
-- Shared fused tensors use masked gradients + zero weight decay + integrity gate.
-- Pruning requires low frequency **and** low utility.
-- Continual learning components are implemented/tested but not auto-wired into the default trainer (documented debt).
+- No global inference lock; versions + leases instead.
+- Candidate promotion requires fingerprint verification and policy evidence.
+- Genome promotion requires a passing evaluation and verified artifacts.
+- Splits and pruning are reversible; prune restore records index changes.
+- Distributed claims limited to executed gloo smoke/shards/planning.
+- Negative synthetic results are published.

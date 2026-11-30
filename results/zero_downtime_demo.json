@@ -1,0 +1,51 @@
+{
+  "schema_version": 3,
+  "metrics_source": "measured",
+  "model": "synthetic://MockMoEModel",
+  "baseline_loss": 4.990908622741699,
+  "candidate_loss_before": 4.990908622741699,
+  "candidate_loss_after": 1.7903738021850586,
+  "requests_served_during_training": 145,
+  "active_fingerprint_unchanged_during_training": true,
+  "promotion_decision": {
+    "name": "promotion_policy",
+    "status": "PASS",
+    "reason": "",
+    "details": {
+      "checks": [
+        {
+          "name": "holdout_dataset",
+          "status": "PASS",
+          "reason": "",
+          "details": {}
+        },
+        {
+          "name": "quality_improvement",
+          "status": "PASS",
+          "reason": "",
+          "details": {}
+        },
+        {
+          "name": "loss_regression",
+          "status": "PASS",
+          "reason": "",
+          "details": {}
+        },
+        {
+          "name": "security",
+          "status": "PASS",
+          "reason": "",
+          "details": {}
+        }
+      ]
+    }
+  },
+  "promoted": true,
+  "rollback_version": "v-c410bf8a2fbd4aa4",
+  "validation_status": "SYNTHETICALLY_VALIDATED",
+  "limitations": [
+    "Synthetic model and synthetic sequences.",
+    "Training duration is short and not representative.",
+    "Policy in this demo is relaxed (no unit-test/manifest evidence)."
+  ]
+}

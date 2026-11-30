@@ -1,5 +1,8 @@
-"""
-Autonomous Closed-Loop Dynamic Mixture of Experts (D-MoE) System
+"""D-MoE 3.0 — Autonomous Dynamic Mixture of Experts research platform.
+
+Key layers: expert genomes, evolution engine, continual learning, adaptive
+routing, zero-downtime runtime, memory hierarchy, security/provenance,
+observability and optional distributed prerequisites.
 """
 
 from dynamic_moe_system.adapters import (
@@ -12,6 +15,10 @@ from dynamic_moe_system.adapters import (
 )
 from dynamic_moe_system.autonomous_trainer import AutonomousTrainer
 from dynamic_moe_system.config import MoESystemConfig
+from dynamic_moe_system.continual_learning import ContinualLearningEngine
+from dynamic_moe_system.core import EventBus, PromotionEvidence, PromotionPolicy
+from dynamic_moe_system.evolution import EvolutionEngine
+from dynamic_moe_system.expert_genome import ExpertGenome, ExpertGenomeManager, GenomeRegistry
 from dynamic_moe_system.hardware import HardwareProfile, detect_hardware
 from dynamic_moe_system.moe_consolidator import MoEConsolidator
 from dynamic_moe_system.orchestrator import SelfEvolvingMoESystem
@@ -20,6 +27,7 @@ from dynamic_moe_system.router_calibrator import (
     apply_confidence_gate,
     compute_router_metrics,
 )
+from dynamic_moe_system.runtime import InferencePlane, ZeroDowntimeController
 from dynamic_moe_system.teacher_distiller import (
     FrontierTeacherClient,
     QualityFilter,
@@ -59,6 +67,16 @@ __all__ = [
     "AutonomousTrainer",
     "SelfEvolvingMoESystem",
     "MoESystemConfig",
+    "ContinualLearningEngine",
+    "EventBus",
+    "PromotionEvidence",
+    "PromotionPolicy",
+    "EvolutionEngine",
+    "ExpertGenome",
+    "ExpertGenomeManager",
+    "GenomeRegistry",
+    "InferencePlane",
+    "ZeroDowntimeController",
     "detect_hardware",
     "HardwareProfile",
     "TelemetryLogger",

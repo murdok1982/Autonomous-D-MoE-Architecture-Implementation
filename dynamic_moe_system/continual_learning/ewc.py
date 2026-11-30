@@ -93,11 +93,39 @@ class ElasticWeightConsolidation:
                 continue
             fisher = self.state.fisher[name].to(parameter.device)
             star = self.state.star_parameters[name].to(parameter.device)
-            term = (fisher * (parameter - star).pow(2)).sum()
+            value: torch.Tensor = parameter
+            # Structural surgery can grow a router/expert tensor.  EWC anchors
+            # apply only to the overlapping prefix; new rows have no history and
+            # must not be silently regularised against a wrong shape.
+            if value.shape != star.shape:
+                same_tail = value.dim() == star.dim() and tuple(value.shape[1:]) == tuple(star.shape[1:])
+                if not same_tail or value.shape[0] < star.shape[0]:
+                    continue
+                slices = (slice(0, star.shape[0]),) + tuple(slice(None) for _ in range(value.dim() - 1))
+                value = value[slices]
+                fisher = fisher[: star.shape[0]]
+            term = (fisher * (value - star).pow(2)).sum()
             total = term if total is None else total + term
         if total is None:
             return torch.zeros((), device=next(self.model.parameters()).device)
         return 0.5 * self.lam * total
+
+    def merge_fisher(self, new_fisher: dict[str, torch.Tensor], decay: float = 0.9) -> dict[str, torch.Tensor]:
+        """Online EWC: decay old Fisher and add the new task estimate."""
+        if not 0.0 <= decay <= 1.0:
+            raise ValueError("decay must be in [0, 1]")
+        merged: dict[str, torch.Tensor] = {}
+        for name in set(self.state.fisher) | set(new_fisher):
+            old = self.state.fisher.get(name)
+            new = new_fisher.get(name)
+            if old is None:
+                merged[name] = new.clone()  # type: ignore[union-attr]
+            elif new is None:
+                merged[name] = old * decay
+            else:
+                merged[name] = old * decay + new
+        self.state.fisher = merged
+        return merged
 
     def state_dict(self) -> dict[str, Any]:
         return {

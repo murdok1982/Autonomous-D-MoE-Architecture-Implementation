@@ -1,0 +1,29 @@
+{
+  "world_size": 2,
+  "backend": "gloo",
+  "workers": [
+    {
+      "rank": 0,
+      "backend": "gloo",
+      "reduced_value": 3.0,
+      "expected": 3.0,
+      "ok": true,
+      "gathered_ranks": [
+        0,
+        1
+      ]
+    },
+    {
+      "rank": 1,
+      "backend": "gloo",
+      "reduced_value": 3.0,
+      "expected": 3.0,
+      "ok": true,
+      "gathered_ranks": [
+        0,
+        1
+      ]
+    }
+  ],
+  "ok": true
+}

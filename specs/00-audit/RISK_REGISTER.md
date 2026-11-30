@@ -10,7 +10,7 @@
 | R-06 | Token-mask bug inflates model quality. | Medium | High | High | Single-pass tokenization, offsets/suffix fallback, token-weighted loss tests. | Low |
 | R-07 | Router collapses to one expert after expansion. | Medium | Medium | Medium | Entropy metrics, calibration, confidence gate, load-balance diagnostics. | Medium |
 | R-08 | A rare but critical domain expert is pruned. | Medium | High | High | Frequency + utility agreement, protected set, validation-gain inputs. | Low |
-| R-09 | EWC/replay integration is not used by default trainer, so forgetting is not automatically mitigated. | High | Medium | High | Components implemented/tested; documented as experimental; trainer integration listed as TD-02. | Medium |
+| R-09 | Continual-learning mitigation is not automatically effective. | Medium | Medium | Medium | 3.0 wires EWC/replay/KD/LwF into the trainer with switches and measured forgetting; real-model effect remains unproven. | Medium |
 | R-10 | Fused shared tensors receive weight decay and drift despite hooks. | Low | High | High | Shared tensors marked `_dmo_partial_trainable`; optimizer sets weight decay 0; integrity gate catches drift. | Low |
 | R-11 | Evaluation on synthetic data is over-interpreted. | High | High | High | `SYNTHETICALLY_VALIDATED` max status, limitations in every report. | Medium |
 | R-12 | Hardware assumptions break CPU-only environments. | Low | Medium | Medium | CPU planner/tests; no unconditional CUDA calls. | Low |

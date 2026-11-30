@@ -80,7 +80,11 @@ class ExpertLifecycleManager:
             return
         with open(self.state_path, encoding="utf-8") as handle:
             payload = json.load(handle)
+        if not isinstance(payload, dict) or not isinstance(payload.get("experts", []), list):
+            raise LifecycleError("Lifecycle registry root must be an object with an experts list")
         for item in payload.get("experts", []):
+            if not isinstance(item, dict):
+                raise LifecycleError("Lifecycle entry must be an object")
             record = ExpertLifecycleRecord(**item)
             self.records[record.expert_id] = record
 

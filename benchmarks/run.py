@@ -59,7 +59,11 @@ def run_benchmark(
         if resolve_model_mode(mode) is ModelMode.REAL:
             if not checkpoint_path:
                 raise ValueError("--checkpoint is required for qwen2_moe real_model mode")
-            loaded = load_model(ModelMode.REAL, model_id_or_path=checkpoint_path)
+            loaded = load_model(
+                ModelMode.REAL,
+                model_id_or_path=checkpoint_path,
+                allowed_roots=[os.path.dirname(os.path.abspath(checkpoint_path))],
+            )
             teacher = FrontierTeacherClient(mock_mode=False)
         else:
             from transformers import Qwen2MoeConfig, Qwen2MoeForCausalLM

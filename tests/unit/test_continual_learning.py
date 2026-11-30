@@ -70,6 +70,26 @@ def test_distillation_loss_properties():
     assert float(masked.item()) > 0.0
 
 
+def test_ewc_penalty_handles_router_growth_after_surgery():
+    from dynamic_moe_system.adapters import get_moe_adapter
+    from dynamic_moe_system.continual_learning import ElasticWeightConsolidation
+    from dynamic_moe_system.test_pipeline import MockMoEModel
+
+    model = MockMoEModel(vocab_size=64, hidden_dim=16, num_experts=2)
+    ewc = ElasticWeightConsolidation(model, lam=0.5)
+    ewc.register_task()
+    # Simulate Fisher for the anchor shapes.
+    ewc.state.fisher = {
+        name: torch.ones_like(parameter.detach().cpu())
+        for name, parameter in model.named_parameters()
+        if parameter.requires_grad
+    }
+    get_moe_adapter(model).add_expert_all_layers()
+    penalty = ewc.penalty()
+    assert torch.isfinite(penalty).item()
+    assert float(penalty.item()) >= 0.0
+
+
 def test_engine_combines_components(tmp_path):
     model = TinyLinear()
     engine = ContinualLearningEngine(model)

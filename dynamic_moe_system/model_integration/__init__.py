@@ -6,6 +6,7 @@ from dynamic_moe_system.model_integration.capabilities import (
     get_capabilities,
     list_capabilities,
 )
+from dynamic_moe_system.model_integration.discovery import DiscoveredCapabilities, discover_moe_capabilities
 from dynamic_moe_system.model_integration.loader import (
     LoadedModel,
     ModelMode,
@@ -17,12 +18,14 @@ from dynamic_moe_system.model_integration.loader import (
 )
 
 __all__ = [
+    "DiscoveredCapabilities",
     "LoadedModel",
     "ModelCapabilities",
     "ModelMode",
     "ModelProvenance",
     "ModelProvenanceError",
     "assert_compatible",
+    "discover_moe_capabilities",
     "get_capabilities",
     "list_capabilities",
     "load_model",

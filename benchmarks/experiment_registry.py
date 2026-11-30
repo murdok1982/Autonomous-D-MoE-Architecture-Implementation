@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import fcntl
 import json
 import os
 import tempfile
+import threading
 import time
 import uuid
-from typing import Any
+from contextlib import contextmanager
+from typing import Any, Iterator
 
 from pydantic import BaseModel, Field, model_validator
 
@@ -53,10 +56,23 @@ class ExperimentRegistry:
 
     def __init__(self, path: str) -> None:
         self.path = os.path.abspath(path)
+        self._lock_path = self.path + ".lock"
+        self._thread_lock = threading.RLock()
         os.makedirs(os.path.dirname(self.path), exist_ok=True)
         if not os.path.exists(self.path):
             with open(self.path, "w", encoding="utf-8"):
                 pass
+
+    @contextmanager
+    def _locked(self) -> Iterator[None]:
+        with self._thread_lock:
+            os.makedirs(os.path.dirname(self._lock_path), exist_ok=True)
+            with open(self._lock_path, "a+", encoding="utf-8") as lock:
+                fcntl.flock(lock.fileno(), fcntl.LOCK_EX)
+                try:
+                    yield
+                finally:
+                    fcntl.flock(lock.fileno(), fcntl.LOCK_UN)
 
     def _read(self) -> list[dict[str, Any]]:
         records: list[dict[str, Any]] = []
@@ -70,37 +86,39 @@ class ExperimentRegistry:
         return records
 
     def add(self, record: ExperimentRecord) -> None:
-        existing = {item.get("experiment_id") for item in self._read()}
-        if record.experiment_id in existing:
-            raise ValueError(f"Experiment {record.experiment_id} already registered; metrics are immutable.")
-        payload = json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True) + "\n"
-        with open(self.path, "a", encoding="utf-8") as handle:
-            handle.write(payload)
-            handle.flush()
-            os.fsync(handle.fileno())
-
-    def add_many(self, records: list[ExperimentRecord]) -> int:
-        existing = {item.get("experiment_id") for item in self._read()}
-        for record in records:
+        with self._locked():
+            existing = {item.get("experiment_id") for item in self._read()}
             if record.experiment_id in existing:
-                raise ValueError(f"Experiment {record.experiment_id} already registered.")
-        payload = "".join(
-            json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True) + "\n" for record in records
-        )
-        directory = os.path.dirname(self.path)
-        fd, temporary = tempfile.mkstemp(prefix=".registry-", suffix=".jsonl", dir=directory)
-        try:
-            with os.fdopen(fd, "w", encoding="utf-8") as handle:
-                for item in self._read():
-                    handle.write(json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n")
+                raise ValueError(f"Experiment {record.experiment_id} already registered; metrics are immutable.")
+            payload = json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True) + "\n"
+            with open(self.path, "a", encoding="utf-8") as handle:
                 handle.write(payload)
                 handle.flush()
                 os.fsync(handle.fileno())
-            os.replace(temporary, self.path)
-        finally:
-            if os.path.exists(temporary):
-                os.unlink(temporary)
-        return len(records)
+
+    def add_many(self, records: list[ExperimentRecord]) -> int:
+        with self._locked():
+            existing = {item.get("experiment_id") for item in self._read()}
+            for record in records:
+                if record.experiment_id in existing:
+                    raise ValueError(f"Experiment {record.experiment_id} already registered.")
+            payload = "".join(
+                json.dumps(record.to_dict(), ensure_ascii=False, sort_keys=True) + "\n" for record in records
+            )
+            directory = os.path.dirname(self.path)
+            fd, temporary = tempfile.mkstemp(prefix=".registry-", suffix=".jsonl", dir=directory)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as handle:
+                    for item in self._read():
+                        handle.write(json.dumps(item, ensure_ascii=False, sort_keys=True) + "\n")
+                    handle.write(payload)
+                    handle.flush()
+                    os.fsync(handle.fileno())
+                os.replace(temporary, self.path)
+            finally:
+                if os.path.exists(temporary):
+                    os.unlink(temporary)
+            return len(records)
 
     def all(self) -> list[dict[str, Any]]:
         return self._read()

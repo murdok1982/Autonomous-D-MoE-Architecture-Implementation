@@ -11,6 +11,21 @@ import torch
 import torch.nn.functional as F
 
 from dynamic_moe_system.config import RoutingConfig
+from dynamic_moe_system.routing.strategies import (
+    BaseStrategy,
+    ConfidenceAwareStrategy,
+    DomainAwareStrategy,
+    ExpertRuntimeStats,
+    HierarchicalStrategy,
+    LoadAwareStrategy,
+    MultiObjectiveStrategy,
+    RoutingDecision,
+    RoutingHealthMonitor,
+    RoutingPolicyComparator,
+    RoutingStrategyName,
+    TopKStrategy,
+    build_strategy,
+)
 
 
 class RoutingPolicy(str, Enum):
@@ -146,3 +161,25 @@ class RoutingEvaluator:
             "mean_confidence": sum(confidences) / len(confidences),
             "policies": float(len(results)),
         }
+
+
+__all__ = [
+    "AdaptiveRouter",
+    "RoutingEvaluator",
+    "RoutingOutput",
+    "RoutingPolicy",
+    "route_top_k",
+    "BaseStrategy",
+    "ConfidenceAwareStrategy",
+    "DomainAwareStrategy",
+    "ExpertRuntimeStats",
+    "HierarchicalStrategy",
+    "LoadAwareStrategy",
+    "MultiObjectiveStrategy",
+    "RoutingDecision",
+    "RoutingHealthMonitor",
+    "RoutingPolicyComparator",
+    "RoutingStrategyName",
+    "TopKStrategy",
+    "build_strategy",
+]

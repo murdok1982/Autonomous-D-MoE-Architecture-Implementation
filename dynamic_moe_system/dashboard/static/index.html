@@ -1,0 +1,340 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="color-scheme" content="dark" />
+  <meta name="theme-color" content="#0a0c0f" />
+  <meta name="description" content="Read-only observability console for D-MoE 3.0: expert topology, lifecycle, routing, memory, models, experiments and audit integrity." />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns='http://www.w3.org/2000/svg'%20viewBox='0%200%2032%2032'%3E%3Crect%20width='32'%20height='32'%20rx='8'%20fill='%23f5b14c'/%3E%3Cpath%20d='M16%206l9%2010-9%2010-9-10z'%20fill='%230a0c0f'/%3E%3C/svg%3E" />
+  <title>D-MoE 3.0 · Evolution Console</title>
+  <link rel="stylesheet" href="/styles.css" />
+</head>
+<body>
+  <a class="skip" href="#main-content">Skip to console</a>
+
+  <svg class="sprite" xmlns="http://www.w3.org/2000/svg" aria-hidden="true" focusable="false">
+    <symbol id="i-grid" viewBox="0 0 24 24">
+      <rect x="3" y="3" width="7" height="7" rx="1.5" />
+      <rect x="14" y="3" width="7" height="7" rx="1.5" />
+      <rect x="3" y="14" width="7" height="7" rx="1.5" />
+      <rect x="14" y="14" width="7" height="7" rx="1.5" />
+    </symbol>
+    <symbol id="i-network" viewBox="0 0 24 24">
+      <circle cx="12" cy="4.5" r="2" />
+      <circle cx="5" cy="19.5" r="2" />
+      <circle cx="19" cy="19.5" r="2" />
+      <path d="M12 6.5v4.5M12 11H6.5A1.5 1.5 0 0 0 5 12.5v5M12 11h5.5a1.5 1.5 0 0 1 1.5 1.5v5" />
+    </symbol>
+    <symbol id="i-branch" viewBox="0 0 24 24">
+      <circle cx="6" cy="4" r="2" />
+      <circle cx="6" cy="20" r="2" />
+      <circle cx="18" cy="7" r="2" />
+      <path d="M6 6v12M18 9v1.5a3 3 0 0 1-3 3H6" />
+    </symbol>
+    <symbol id="i-trend" viewBox="0 0 24 24">
+      <path d="m3 17 6-6 4 4 8-8" />
+      <path d="M15 7h6v6" />
+    </symbol>
+    <symbol id="i-repeat" viewBox="0 0 24 24">
+      <path d="M17 2.5 20.5 6 17 9.5" />
+      <path d="M3.5 11V9.5A3.5 3.5 0 0 1 7 6h13.5" />
+      <path d="M7 21.5 3.5 18 7 14.5" />
+      <path d="M20.5 13v1.5A3.5 3.5 0 0 1 17 18H3.5" />
+    </symbol>
+    <symbol id="i-route" viewBox="0 0 24 24">
+      <circle cx="4.5" cy="12" r="2" />
+      <path d="M6.5 12h5M11.5 12c3.5 0 4-6 7-6M11.5 12c3.5 0 4 6 7 6" />
+      <path d="m16 3.5 2.5 2.5L16 8.5M16 15.5l2.5 2.5-2.5 2.5" />
+    </symbol>
+    <symbol id="i-chip" viewBox="0 0 24 24">
+      <rect x="7" y="7" width="10" height="10" rx="2" />
+      <path d="M10 3v4M14 3v4M10 17v4M14 17v4M3 10h4M3 14h4M17 10h4M17 14h4" />
+    </symbol>
+    <symbol id="i-cube" viewBox="0 0 24 24">
+      <path d="m12 2.5 8.5 4.7v9.6L12 21.5l-8.5-4.7V7.2L12 2.5Z" />
+      <path d="m3.5 7.2 8.5 4.8 8.5-4.8M12 12v9.5" />
+    </symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24">
+      <path d="M12 22s8-3.6 8-10V5.5L12 2.5 4 5.5V12c0 6.4 8 10 8 10Z" />
+      <path d="m8.5 12 2.5 2.5 4.5-5" />
+    </symbol>
+    <symbol id="i-pulse" viewBox="0 0 24 24">
+      <path d="M2 12h4l2.5-7 4.5 14 2.5-7H22" />
+    </symbol>
+    <symbol id="i-refresh" viewBox="0 0 24 24">
+      <path d="M20.5 12a8.5 8.5 0 1 1-2.6-6.1" />
+      <path d="M20.5 3.5V9H15" />
+    </symbol>
+    <symbol id="i-alert" viewBox="0 0 24 24">
+      <path d="M12 3 2.5 20h19L12 3Z" />
+      <path d="M12 9v5M12 17.2v.1" />
+    </symbol>
+    <symbol id="i-inbox" viewBox="0 0 24 24">
+      <path d="M3 13h5l1.5 2.5h5L16 13h5" />
+      <path d="M5.5 4.5h13L21 12v6.5a1.5 1.5 0 0 1-1.5 1.5h-15A1.5 1.5 0 0 1 3 18.5V12l2.5-7.5Z" />
+    </symbol>
+    <symbol id="i-external" viewBox="0 0 24 24">
+      <path d="M14 4h6v6M20 4 10 14" />
+      <path d="M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5" />
+    </symbol>
+  </svg>
+
+  <div class="shell">
+    <aside class="rail" aria-label="Console">
+      <div class="brand">
+        <span class="brand-mark" aria-hidden="true">◈</span>
+        <div class="brand-text">
+          <strong>D-MoE</strong>
+          <span class="brand-version">v3.0</span>
+        </div>
+      </div>
+
+      <nav class="nav" id="nav" aria-label="Console panels">
+        <button type="button" class="nav-item is-active" data-panel="overview" aria-controls="panel-overview" aria-current="page">
+          <svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#i-grid" /></svg><span>Overview</span>
+        </button>
+        <button type="button" class="nav-item" data-panel="topology" aria-controls="panel-topology">
+          <svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#i-network" /></svg><span>Topology</span>
+        </button>
+        <button type="button" class="nav-item" data-panel="lifecycle" aria-controls="panel-lifecycle">
+          <svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#i-branch" /></svg><span>Lifecycle</span>
+        </button>
+        <button type="button" class="nav-item" data-panel="evolution" aria-controls="panel-evolution">
+          <svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#i-trend" /></svg><span>Evolution</span>
+        </button>
+        <button type="button" class="nav-item" data-panel="continual" aria-controls="panel-continual">
+          <svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#i-repeat" /></svg><span>Continual</span>
+        </button>
+        <button type="button" class="nav-item" data-panel="routing" aria-controls="panel-routing">
+          <svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#i-route" /></svg><span>Routing</span>
+        </button>
+        <button type="button" class="nav-item" data-panel="memory" aria-controls="panel-memory">
+          <svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#i-chip" /></svg><span>Memory</span>
+        </button>
+        <button type="button" class="nav-item" data-panel="models" aria-controls="panel-models">
+          <svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#i-cube" /></svg><span>Models</span>
+        </button>
+        <button type="button" class="nav-item" data-panel="security" aria-controls="panel-security">
+          <svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#i-shield" /></svg><span>Security</span>
+        </button>
+        <button type="button" class="nav-item" data-panel="observability" aria-controls="panel-observability">
+          <svg class="nav-icon" aria-hidden="true" focusable="false"><use href="#i-pulse" /></svg><span>Observability</span>
+        </button>
+      </nav>
+
+      <div class="rail-foot" data-state="idle">
+        <span class="dot" id="conn-dot" aria-hidden="true"></span>
+        <span class="conn-text">
+          <span id="conn-label" role="status" aria-live="polite">Connecting…</span>
+          <span class="conn-meta">GET · read-only</span>
+        </span>
+      </div>
+    </aside>
+
+    <main class="main" id="main-content" tabindex="-1">
+      <header class="topbar">
+        <div class="topbar-title">
+          <p class="eyebrow">Autonomous Dynamic Mixture of Experts</p>
+          <h1>Evolution Console</h1>
+        </div>
+        <div class="topbar-actions">
+          <span class="chip" title="This console only issues GET requests to the local control plane.">Read only</span>
+          <label class="toggle" for="auto-refresh" title="Poll /api/snapshot every 5 seconds">
+            <input type="checkbox" id="auto-refresh" checked />
+            <span>Live</span>
+          </label>
+          <button class="button" id="refresh" type="button" aria-busy="false">
+            <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh" /></svg>
+            <span>Refresh</span>
+          </button>
+        </div>
+      </header>
+
+      <div class="banner" id="error-banner" role="alert" hidden>
+        <svg class="banner-icon" aria-hidden="true" focusable="false"><use href="#i-alert" /></svg>
+        <div class="banner-body">
+          <strong>Snapshot unavailable</strong>
+          <span id="error-text"></span>
+        </div>
+        <button class="button button--small" id="retry" type="button">
+          <svg class="icon" aria-hidden="true" focusable="false"><use href="#i-refresh" /></svg>
+          <span>Retry</span>
+        </button>
+      </div>
+
+      <section class="panel is-active" id="panel-overview" aria-labelledby="overview-title">
+        <div class="section-head">
+          <div class="section-title">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">01</span>
+              <h2 id="overview-title">System overview</h2>
+            </div>
+            <p class="panel-lede">Live projection of runtime, memory and audit state from the control plane.</p>
+          </div>
+          <span class="timestamp" id="generated-at" hidden></span>
+        </div>
+        <div class="stat-grid" id="overview-stats" role="list" aria-label="Key metrics"></div>
+        <div class="split">
+          <article class="card">
+            <h3>Runtime planes</h3>
+            <div id="overview-runtime" class="kv"></div>
+          </article>
+          <article class="card">
+            <h3>Audit integrity</h3>
+            <div id="overview-audit" class="kv"></div>
+          </article>
+        </div>
+        <article class="card">
+          <h3>Recent events</h3>
+          <div id="overview-events" class="event-feed"></div>
+        </article>
+      </section>
+
+      <section class="panel" id="panel-topology" aria-labelledby="topology-title" hidden>
+        <div class="section-head">
+          <div class="section-title">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">02</span>
+              <h2 id="topology-title">Expert topology</h2>
+            </div>
+            <p class="panel-lede">Genome lineage and expert inventory derived from the current snapshot.</p>
+          </div>
+          <span class="section-meta" id="topology-count">—</span>
+        </div>
+        <article class="card">
+          <h3>Lineage graph</h3>
+          <div id="topology-lineage" class="lineage"></div>
+        </article>
+        <article class="card">
+          <h3>Expert inventory</h3>
+          <div id="topology-table"></div>
+        </article>
+      </section>
+
+      <section class="panel" id="panel-lifecycle" aria-labelledby="lifecycle-title" hidden>
+        <div class="section-head">
+          <div class="section-title">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">03</span>
+              <h2 id="lifecycle-title">Expert lifecycle</h2>
+            </div>
+            <p class="panel-lede">Lifecycle state distribution and per-expert evaluation history.</p>
+          </div>
+          <span class="section-meta" id="lifecycle-count">—</span>
+        </div>
+        <div id="lifecycle-states" class="state-grid"></div>
+        <div id="lifecycle-list" class="card-grid"></div>
+      </section>
+
+      <section class="panel" id="panel-evolution" aria-labelledby="evolution-title" hidden>
+        <div class="section-head">
+          <div class="section-title">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">04</span>
+              <h2 id="evolution-title">Evolution control</h2>
+            </div>
+            <p class="panel-lede">Meta-learning strategy bandit and the evolution policy in force.</p>
+          </div>
+          <span class="section-meta" id="evolution-meta">—</span>
+        </div>
+        <div id="evolution-content" class="split"></div>
+      </section>
+
+      <section class="panel" id="panel-continual" aria-labelledby="continual-title" hidden>
+        <div class="section-head">
+          <div class="section-title">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">05</span>
+              <h2 id="continual-title">Continual learning</h2>
+            </div>
+            <p class="panel-lede">Forgetting signals and continual-learning runs recorded by the trainer.</p>
+          </div>
+          <span class="section-meta" id="continual-count">—</span>
+        </div>
+        <div id="continual-content" class="stack"></div>
+      </section>
+
+      <section class="panel" id="panel-routing" aria-labelledby="routing-title" hidden>
+        <div class="section-head">
+          <div class="section-title">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">06</span>
+              <h2 id="routing-title">Routing analytics</h2>
+            </div>
+            <p class="panel-lede">Router entropy, expert utilisation and dispatch latency signals.</p>
+          </div>
+          <span class="section-meta" id="routing-count">—</span>
+        </div>
+        <div id="routing-content" class="stack"></div>
+      </section>
+
+      <section class="panel" id="panel-memory" aria-labelledby="memory-title" hidden>
+        <div class="section-head">
+          <div class="section-title">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">07</span>
+              <h2 id="memory-title">GPU &amp; memory monitor</h2>
+            </div>
+            <p class="panel-lede">Two-tier residency pressure and transfer activity of the memory manager.</p>
+          </div>
+          <span class="section-meta" id="memory-meta">—</span>
+        </div>
+        <div id="memory-content" class="stack"></div>
+      </section>
+
+      <section class="panel" id="panel-models" aria-labelledby="models-title" hidden>
+        <div class="section-head">
+          <div class="section-title">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">08</span>
+              <h2 id="models-title">Model registry</h2>
+            </div>
+            <p class="panel-lede">Registered artifacts with manifest verification and signature status.</p>
+          </div>
+          <span class="section-meta" id="models-count">—</span>
+        </div>
+        <div id="models-content" class="stack"></div>
+      </section>
+
+      <section class="panel" id="panel-security" aria-labelledby="security-title" hidden>
+        <div class="section-head">
+          <div class="section-title">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">09</span>
+              <h2 id="security-title">Security &amp; audit</h2>
+            </div>
+            <p class="panel-lede">Audit-chain integrity, artifact provenance and security events.</p>
+          </div>
+          <span class="section-meta" id="security-meta">—</span>
+        </div>
+        <div id="security-content" class="stack"></div>
+      </section>
+
+      <section class="panel" id="panel-observability" aria-labelledby="observability-title" hidden>
+        <div class="section-head">
+          <div class="section-title">
+            <div class="section-heading">
+              <span class="section-index" aria-hidden="true">10</span>
+              <h2 id="observability-title">Observability</h2>
+            </div>
+            <p class="panel-lede">Counters, gauges, histograms and recent spans exposed by the registry.</p>
+          </div>
+          <span class="section-meta" id="observability-meta">—</span>
+        </div>
+        <div id="observability-content" class="stack"></div>
+      </section>
+
+      <footer class="foot">
+        <span>D-MoE 3.0 · read-only console · GET only</span>
+        <span class="foot-links">
+          <a class="link" href="/api/health" target="_blank" rel="noopener">/api/health</a>
+          <a class="link" href="/api/snapshot" target="_blank" rel="noopener">/api/snapshot</a>
+          <a class="link" href="/api/prometheus" target="_blank" rel="noopener">/api/prometheus</a>
+        </span>
+      </footer>
+    </main>
+  </div>
+  <script src="/app.js" defer></script>
+</body>
+</html>

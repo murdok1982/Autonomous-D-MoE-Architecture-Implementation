@@ -61,7 +61,9 @@ def test_qwen_save_pretrained_restores_dynamic_gate(tmp_path):
     adapter.save_model(str(checkpoint))
 
     loaded_model, loaded_adapter, metadata, _tokenizer = load_pretrained_moe_model(
-        str(checkpoint), tokenizer=MockTokenizer(vocab_size=128)
+        str(checkpoint),
+        tokenizer=MockTokenizer(vocab_size=128),
+        allowed_roots=[str(tmp_path)],
     )
 
     original_router = adapter.get_router(0)

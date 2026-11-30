@@ -1,0 +1,27 @@
+name: GPU contract tests
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: "0 4 * * 1"
+
+permissions:
+  contents: read
+
+jobs:
+  gpu:
+    # Requires a self-hosted runner labelled `gpu`. No GPU result is claimed
+    # until this workflow has run on real hardware.
+    runs-on: [self-hosted, gpu]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install CUDA PyTorch
+        run: |
+          python -m pip install --upgrade pip
+          pip install torch --index-url https://download.pytorch.org/whl/cu124
+          pip install -e ".[dev,security]"
+      - name: GPU contract tests
+        run: pytest -m gpu tests/gpu -q

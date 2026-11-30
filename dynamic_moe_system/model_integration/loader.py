@@ -20,7 +20,7 @@ import torch.nn as nn
 
 from dynamic_moe_system.adapters import MoEAdapter, get_moe_adapter
 from dynamic_moe_system.persistence.integrity import hash_state_dict_exact
-from dynamic_moe_system.security.paths import validate_checkpoint_path
+from dynamic_moe_system.security.paths import UnsafePathError, validate_checkpoint_path
 
 
 class ModelMode(str, Enum):
@@ -159,6 +159,14 @@ def load_model(
         raise ModelProvenanceError(
             "real_model_mode requires a local checkpoint path. "
             "Randomly initialised architectures must use synthetic_mode."
+        )
+    env_roots = os.getenv("DMOE_CHECKPOINT_ROOT")
+    if allowed_roots is None and env_roots:
+        allowed_roots = [item for item in env_roots.split(os.pathsep) if item]
+    if allowed_roots is None:
+        raise UnsafePathError(
+            "real_model_mode requires allowed_roots or DMOE_CHECKPOINT_ROOT; "
+            "refusing unconfined checkpoint paths."
         )
     checkpoint = validate_checkpoint_path(model_id_or_path, allowed_roots=allowed_roots, must_exist=True)
     if not checkpoint.is_dir():

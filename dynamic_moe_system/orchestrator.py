@@ -12,6 +12,7 @@ import torch.nn as nn
 from dynamic_moe_system.adapters import get_moe_adapter
 from dynamic_moe_system.autonomous_trainer import AutonomousTrainer
 from dynamic_moe_system.config import MoESystemConfig
+from dynamic_moe_system.continual_learning import ContinualLearningEngine
 from dynamic_moe_system.hardware import HardwareProfile, detect_hardware
 from dynamic_moe_system.hooks import capture_router_outputs
 from dynamic_moe_system.moe_consolidator import MoEConsolidator
@@ -46,6 +47,9 @@ class SelfEvolvingMoESystem:
         vram_threshold_pct: float = 85.0,
         max_allowed_experts: int = 8,
         mode: str = "synthetic",
+        validation_dataset: Any | None = None,
+        validation_dataset_id: str | None = None,
+        task_loaders: dict[str, Any] | None = None,
     ) -> None:
         self.model = model
         self.tokenizer = tokenizer
@@ -83,6 +87,7 @@ class SelfEvolvingMoESystem:
         self.adaptive_router = AdaptiveRouter(config=self.config.routing)
         self.specialization_analyzer = SpecializationAnalyzer(config=self.config.neurogenesis)
         self.buffer = ExperienceBuffer(buffer_file_path=self.config.buffer.file_path)
+        self.continual_engine = ContinualLearningEngine(self.model, self.config.continual)
 
         self.trainer = AutonomousTrainer(
             model=self.model,
@@ -93,6 +98,10 @@ class SelfEvolvingMoESystem:
             routing_config=self.config.routing,
             buffer_threshold=buffer_threshold or self.config.buffer.threshold,
             telemetry_logger=self.logger,
+            validation_dataset=validation_dataset,
+            validation_dataset_id=validation_dataset_id,
+            continual_engine=self.continual_engine,
+            task_loaders=task_loaders,
         )
 
         self.query_counter = 0

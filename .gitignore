@@ -34,3 +34,10 @@ dist/
 # OS generated files
 .DS_Store
 Thumbs.db
+
+# Generated dashboard/demo artifacts (regenerate with experiments/dashboard_snapshot_demo.py)
+results/demo_*
+results/system_snapshot.json
+results/*.rank*.json
+results/*.lock
+*.anchor

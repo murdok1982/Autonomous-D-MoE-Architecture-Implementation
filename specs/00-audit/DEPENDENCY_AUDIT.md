@@ -21,10 +21,11 @@
 
 | Extra | Package | Purpose | Why optional |
 | :--- | :--- | :--- | :--- |
-| `dev` | pytest, pytest-cov, ruff, mypy | Quality gates | Not needed at runtime. |
+| `dev` | pytest, pytest-cov, ruff, mypy, pip-audit | Quality/security gates | Not needed at runtime. |
 | `teacher` | openai | `ProductionTeacher` | Mock/synthetic runs must not require network SDK. |
 | `experiments` | pyarrow | Future Parquet export | JSONL is sufficient for current engine. |
 | `gpu` | accelerate | Multi-device execution | CPU path fully supported without it. |
+| `security` | cryptography | Ed25519 manifest signatures | Unsigned artifacts are integrity-only; no PKI/HSM. |
 
 ## 3. Removed / Avoided Dependencies
 
@@ -37,13 +38,13 @@
 Command:
 
 ```bash
-VIRTUAL_ENV=/tmp/opencode/dmoe-venv pip-audit --progress-spinner off
+PIPAPI_PYTHON_LOCATION=/tmp/opencode/dmoe-venv/bin/python pip-audit --progress-spinner off
 ```
 
 Executed result (venv path restricted):
 
 ```text
-$ pip-audit --path /tmp/opencode/dmoe-venv/lib/python3.12/site-packages --progress-spinner off
+$ PIPAPI_PYTHON_LOCATION=/tmp/opencode/dmoe-venv/bin/python pip-audit --progress-spinner off
 No known vulnerabilities found
 
 Name  Skip Reason
@@ -61,3 +62,5 @@ torch Dependency not found on PyPI and could not be audited: torch (2.15.0+cpu)
 - Checkpoint suffix allow-list and allowed roots.
 - Safetensors preferred; `torch.load(weights_only=True)` only.
 - No post-install scripts or model downloads in CI.
+- `dmoe sbom` generates a CycloneDX 1.5 SBOM; CI fails on secret-scan findings.
+- Dependabot is configured for pip and GitHub Actions.
