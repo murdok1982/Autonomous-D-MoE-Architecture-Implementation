@@ -289,6 +289,34 @@ CLI/user ──► filesystem/checkpoint ──► PyTorch/Transformers
 | VULN-121 PoC | Config helper | `0` | Default `SecurityConfig()` -> `require_signature=False`, `allow_unsigned=True`. |
 | VULN-107/108/110/111 PoCs | Scanner/caps/redaction/metrics | `0` | Caps enforced; scanner detects JS but not allowlisted/11 MB files; nested list-of-list gap; label escaping works. |
 
+### 4.1 Verification matrix — executed vs code-reviewed
+
+| Finding | Verification performed | Result |
+| :--- | :--- | :--- |
+| **VULN-101** | Executable PoC + test `test_unsigned_manifest_is_not_promotable_by_default` | Unsigned `ok=False`, approve `CANDIDATE`, promote raises. **Verified.** |
+| **VULN-102** | Executable PoC + test `test_rollback_cannot_reactivate_rejected_version` | Negative rollback blocked; positive rollback restores v1. **Verified.** |
+| **VULN-103** | Executable PoC for path confinement; code review for `SecurityConfig`/manifest wiring | Loaders raise `UnsafePathError`; manifest policy still not wired. **Path fix verified; residual code-reviewed.** |
+| **VULN-104** | Code review + earlier PoC of `require_manifest=False` raising and `human_approver` gate | Defaults strict; evidence/approver identity residual. **Code-reviewed.** |
+| **VULN-105** | Executable PoC | New lease on `ROLLED_BACK` raises; after release `ARCHIVED`. **Verified.** |
+| **VULN-106** | Executable PoC + `test_audit_chain_detects_tail_truncation` | Tail truncation detected; anchor deletion/rewrite and live re-read gaps reproduced. **Partially verified; residual open.** |
+| **VULN-107** | Executable scanner PoC | `app.js` detected; `SECURITY_AUDIT.md` and 11 MB file skipped. **Verified residual.** |
+| **VULN-108** | Executable caps PoC + code review of `_load`/`ProposalStore` | Histogram/logger/EventBus caps hold; load paths unbounded. **Partially verified.** |
+| **VULN-109** | Executable bind refusal + live HTTP probe | `0.0.0.0` refused; 200/405/404 and CSP verified. **Verified.** |
+| **VULN-110** | Executable redaction PoC | Dict-in-list fixed; list-of-list-of-dict still unredacted. **Partially verified.** |
+| **VULN-111** | Code review + exposition output inspection | Label `\n`/quote escaping confirmed (`'\\n# TYPE ...'` literal, no actual newline). **Verified by code review/output.** |
+| **VULN-112** | Code review | `threading.Lock` wraps the deque/window mutation. **Code-reviewed; no concurrency stress run.** |
+| **VULN-113** | Code review | Teacher schemas still lack `extra="forbid"`; content not filtered. **Accepted residual.** |
+| **VULN-114** | CI config review | `pip-audit`/dependabot added; actions still tag-pinned. **Code-reviewed.** |
+| **VULN-115** | Executable concurrency PoC | 20 concurrent adds -> 20 records. **Verified.** |
+| **VULN-116** | Code review + live traversal probe | `realpath`/prefix check; snapshot metadata removed; traversal 404. **Verified.** |
+| **VULN-117** | Code review | `all_gather_object` pickle remains; single-host scope. **Accepted residual.** |
+| **VULN-118** | Executable root-validation PoC + code review | List root raises `RegistryError`; no integrity envelope. **Partially verified.** |
+| **VULN-119** | Executable PoC with `max_events=10` | Reload loads 100 events; anchor count 10 -> false tamper. **Verified.** |
+| **VULN-120** | Executable PoC | Signed empty manifest -> approve/promote; unlisted config tamper still `ok=True`. **Verified.** |
+| **VULN-121** | Executable PoC | `SecurityConfig()` -> `require_signature=False`, `allow_unsigned=True`. **Verified.** |
+| **VULN-122** | Code review | Unsigned record `manifest_verified=True`; dashboard labels “verified”. **Code-reviewed.** |
+| **VULN-123** | Executable PoC | Metric name with newline injects exposition; labels escaped. **Verified.** |
+
 > `pip-audit` note: the repository still has no lockfile; `torch==2.15.0+cpu` is a local wheel variant and is skipped by the advisory matcher. Re-run against the exact production wheel at release time.
 
 ---
